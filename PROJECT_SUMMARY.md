@@ -154,11 +154,11 @@ Build: None! Pure HTML/JS
 ```
 
 ### Why This Stack?
-✅ **No installation needed** - just open HTML file
-✅ **No build process** - instant preview
-✅ **Modern React** - latest features
-✅ **Professional UI** - Tailwind makes it look great
-✅ **Interactive charts** - Recharts for data visualization
+ **No installation needed** - just open HTML file
+ **No build process** - instant preview
+ **Modern React** - latest features
+ **Professional UI** - Tailwind makes it look great
+ **Interactive charts** - Recharts for data visualization
 
 ### Game State Management:
 ```javascript
@@ -351,50 +351,12 @@ This demo teaches students:
 
 These are intentional for demo purposes:
 
-1. **No inventory depletion** - Boxes/labels stay same (for testing)
-2. **Fixed system requirement** - Always 2000 units
 3. **No database** - State resets on refresh
 4. **Single role only** - Production isolated
 5. **No user accounts** - Anyone can play
 6. **Simplified crisis** - Only 4 types
 
 **These will be resolved in full version with Django backend!**
-
----
-
-## 💡 Why This Demo is Perfect for Presentation
-
-### Strengths:
-✅ **Runs immediately** - No setup needed
-✅ **Looks professional** - Modern UI with animations
-✅ **Shows real gameplay** - Complete 6-turn experience
-✅ **Visual feedback** - Charts and color-coded metrics
-✅ **Clear learning goals** - Students understand MRP/MPS
-✅ **Crisis variety** - Makes it interesting
-✅ **Performance tracking** - KPI visible every turn
-
-### What Your Professor Will See:
-1. Working game loop
-2. Industrial engineering concepts (MRP, capacity planning)
-3. Decision-making mechanics
-4. Performance measurement
-5. Professional UI/UX
-6. Clear educational value
-
----
-
-## 🎯 Demo vs. Full Project Comparison
-
-| Aspect | Demo | Full Project |
-|--------|------|--------------|
-| Roles | 1 (Production) | 4 (All roles) |
-| Backend | None | Django REST |
-| Database | None | PostgreSQL |
-| Users | Single player | Multi-user |
-| Persistence | Session only | Permanent |
-| ROA Calculation | N/A | Combined KPIs |
-| Real-time | N/A | WebSocket |
-| Admin Panel | N/A | Django Admin |
 
 ---
 
@@ -423,35 +385,11 @@ These are intentional for demo purposes:
 - Features explained
 - Technical details
 - Next steps
+---
 
 ---
 
-## 🎉 What Makes This Demo Special
-
-1. **Zero Dependencies** - No npm install, no node_modules
-2. **Instant Start** - Double-click and play
-3. **Complete Experience** - Full 6-turn gameplay
-4. **Production Ready** - Could be used for teaching right now
-5. **Expandable** - Clear path to add other modules
-6. **Educational** - Real IE concepts implemented
-
----
-
-## 🚀 Ready to Present!
-
-This demo is **100% ready** to show your professor:
-- ✅ Opens in any modern browser
-- ✅ No installation required
-- ✅ Professional appearance
-- ✅ Functional gameplay
-- ✅ Clear learning objectives
-- ✅ Documented code
-
-**Just double-click `index.html` and it works!** 🎮
-
----
-
-**Built:** December 2024  
-**Purpose:** CS Graduation Project Demo  
+**Built:** December 2025
+**Course:** CS Graduation Project Demo  
 **Module:** Production Planning (MRP)  
-**Status:** ✅ Complete and Ready
+**Created by:** Ali Murat Gültekin

@@ -176,28 +176,12 @@ class TurnDecision(models.Model):
 
 ## 🐛 Known Limitations (Demo Version)
 
-- Inventory doesn't decrease (unlimited stock)
 - No connection to other roles (Sales, Purchasing, Logistics)
 - Crisis effects are simplified
 - No user authentication
 - No data persistence (refresh = reset)
-- Fixed system requirement (2000 units every turn)
-
-## 📧 Questions?
-
-This demo demonstrates:
-✅ Full game loop (6 turns)
-✅ Production planning decisions
-✅ MRP calculations
-✅ Efficiency KPI tracking
-✅ Crisis system
-✅ Visual charts and reporting
-
-Ready to expand to full multi-role simulation!
-
 ---
 
-**Created for**: CS Graduation Project  
+**Created by**: Ali Murat Gültekin
 **Course**: Industrial Engineering Supply Chain Simulation  
 **Demo Version**: Production MRP Module  
-**Date**: December 2024
