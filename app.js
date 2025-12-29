@@ -12,6 +12,136 @@ const GAME_CONFIG = {
     holdingCost: 2,
 };
 
+// Logistics (VRP) Mock Config & Data
+const LOGISTICS_CONFIG = {
+    vehicleBaseCapacity: 1200,
+    vehicleCapacityRange: [600, 2000],
+    vehicleSpeedRange: [40, 100], // km/h
+};
+
+const LOGISTICS_CUSTOMERS = [
+    { id: 'M001', name: 'M001', demand: 600, x: 10, y: 40 },
+    { id: 'M002', name: 'M002', demand: 350, x: 25, y: 65 },
+    { id: 'M003', name: 'M003', demand: 420, x: 55, y: 30 },
+    { id: 'M004', name: 'M004', demand: 280, x: 70, y: 55 },
+    { id: 'M005', name: 'M005', demand: 500, x: 85, y: 20 },
+];
+
+// Sales Configuration
+const SALES_CONFIG = {
+    initialDemandHistory: [
+        { turn: -2, demand: 1500 },
+        { turn: -1, demand: 1650 },
+        { turn: 0, demand: 1800 }
+    ],
+    demandVariability: 0.15,  // ±15% randomness
+    smoothingAlpha: 0.3,      // For exponential smoothing
+    basePrice: 25,            // Base selling price per unit
+    marketGrowthRate: 0.05    // 5% market growth per turn
+};
+
+// Strategic Decision Options
+const STRATEGIC_DECISIONS = [
+    {
+        id: 'marketing',
+        question: 'Marketing Investment Strategy',
+        description: 'Invest in marketing to boost demand',
+        options: [
+            {
+                value: 'none',
+                label: 'No Investment (₺0)',
+                effect: 'No change to demand',
+                demandImpact: 0,
+                cost: 0
+            },
+            {
+                value: 'basic',
+                label: 'Basic Campaign (₺5,000)',
+                effect: '+5% demand boost',
+                demandImpact: 0.05,
+                cost: 5000
+            },
+            {
+                value: 'premium',
+                label: 'Premium Campaign (₺15,000)',
+                effect: '+12% demand boost',
+                demandImpact: 0.12,
+                cost: 15000
+            }
+        ]
+    },
+    {
+        id: 'pricing',
+        question: 'Pricing Strategy',
+        description: 'Adjust product pricing to optimize revenue',
+        options: [
+            {
+                value: 'discount',
+                label: 'Discount Pricing (-10%)',
+                effect: '+8% demand, -10% revenue per unit',
+                demandImpact: 0.08,
+                priceMultiplier: 0.9
+            },
+            {
+                value: 'standard',
+                label: 'Standard Pricing',
+                effect: 'No change',
+                demandImpact: 0,
+                priceMultiplier: 1.0
+            },
+            {
+                value: 'premium',
+                label: 'Premium Pricing (+15%)',
+                effect: '-5% demand, +15% revenue per unit',
+                demandImpact: -0.05,
+                priceMultiplier: 1.15
+            }
+        ]
+    },
+    {
+        id: 'logistics_support',
+        question: 'Logistics Performance Incentive',
+        description: 'Pay drivers extra for faster delivery',
+        options: [
+            {
+                value: 'none',
+                label: 'No Incentive',
+                effect: 'No change to logistics efficiency',
+                logisticsImpact: 0,
+                cost: 0
+            },
+            {
+                value: 'bonus',
+                label: 'Performance Bonus (+₺3,000)',
+                effect: '+10% logistics efficiency (display only)',
+                logisticsImpact: 0.10,
+                cost: 3000
+            }
+        ]
+    },
+    {
+        id: 'quality_investment',
+        question: 'Quality Control Investment',
+        description: 'Invest in quality to reduce production scrap',
+        options: [
+            {
+                value: 'none',
+                label: 'No Investment',
+                effect: 'Normal scrap rate',
+                scrapReduction: 0,
+                cost: 0
+            },
+            {
+                value: 'basic',
+                label: 'Quality Audit (₺2,000)',
+                effect: '-2% production scrap (display only)',
+                scrapReduction: 0.02,
+                cost: 2000
+            }
+        ]
+    }
+];
+
 // Initial Game State
 const initialGameState = {
     currentTurn: 1,
@@ -26,7 +156,22 @@ const initialGameState = {
         { turn: 0, efficiency: 0.85, actualProduction: 850, scrap: 0 }
     ],
     totalCost: 0,
-    cumulativeEfficiency: 0
+    cumulativeEfficiency: 0,
+    salesData: {
+        demandHistory: SALES_CONFIG.initialDemandHistory,
+        forecastHistory: [],
+        currentForecast: null,
+        actualDemand: null,
+        forecastAccuracy: null,
+        strategicDecisions: {
+            marketing: 'none',
+            pricing: 'standard',
+            logistics_support: 'none',
+            quality_investment: 'none'
+        },
+        revenue: 0,
+        totalRevenue: 0
+    }
 };
 
 // Crisis scenarios
@@ -57,28 +202,89 @@ const CRISIS_SCENARIOS = [
     }
 ];
 
+// Helper Functions for Sales Forecasting
+
+// Calculate Moving Average forecast
+function calculateMovingAverage(demandHistory) {
+    const recentDemands = demandHistory.slice(-3).map(d => d.demand);
+    const sum = recentDemands.reduce((a, b) => a + b, 0);
+    return Math.round(sum / recentDemands.length);
+}
+
+// Calculate Exponential Smoothing forecast
+function calculateExponentialSmoothing(demandHistory, alpha = 0.3) {
+    if (demandHistory.length < 2) return demandHistory[0].demand;
+
+    let forecast = demandHistory[0].demand;
+    for (let i = 1; i < demandHistory.length; i++) {
+        forecast = alpha * demandHistory[i].demand + (1 - alpha) * forecast;
+    }
+    return Math.round(forecast);
+}
+
+// Generate actual demand with randomness
+function generateActualDemand(forecast, variability = 0.15) {
+    const randomFactor = 1 + (Math.random() * 2 - 1) * variability; // ±15%
+    return Math.round(forecast * randomFactor);
+}
+
+// Calculate forecast accuracy KPI
+function calculateForecastAccuracy(forecast, actualDemand) {
+    const error = Math.abs(actualDemand - forecast);
+    const accuracy = 1 - (error / actualDemand);
+    return Math.max(0, accuracy); // Ensure non-negative
+}
+
+// Get total strategic decision cost
+function getTotalStrategicCost(strategicChoices) {
+    let total = 0;
+    Object.entries(strategicChoices).forEach(([key, value]) => {
+        const decision = STRATEGIC_DECISIONS.find(d => d.id === key);
+        if (!decision) return;
+
+        const option = decision.options.find(o => o.value === value);
+        if (!option) return;
+
+        total += option.cost || 0;
+    });
+    return total;
+}
+
+// Get price multiplier from pricing strategy
+function getPriceMultiplier(strategicChoices) {
+    const pricingDecision = STRATEGIC_DECISIONS.find(d => d.id === 'pricing');
+    if (!pricingDecision) return 1.0;
+
+    const selectedOption = pricingDecision.options.find(
+        o => o.value === strategicChoices.pricing
+    );
+    if (!selectedOption) return 1.0;
+
+    return selectedOption.priceMultiplier || 1.0;
+}
+
 // Home Screen Component
-function HomeScreen({ onStartTurn, currentTurn, totalTurns }) {
+function HomeScreen({ onStartTurn, currentTurn, totalTurns, onGoToLogistics, onGoToSales }) {
     return (
         <div className="min-h-screen gradient-bg flex items-center justify-center p-6">
             <div className="bg-white rounded-3xl card-shadow p-12 max-w-2xl w-full">
                 <div className="text-center">
                     <h1 className="text-5xl font-bold text-gray-800 mb-4">Label & Co.</h1>
-                    <h2 className="text-2xl text-gray-600 mb-8">Production Planning Simulation</h2>
+                    <h2 className="text-2xl text-gray-600 mb-8">Supply Chain Simulation</h2>
 
                     <div className="bg-purple-50 rounded-2xl p-8 mb-8">
                         <p className="text-lg text-gray-700 mb-4">
-                            As the <span className="font-bold text-purple-600">Production Manager</span>, your tasks are:
+                            Explore the <span className="font-bold text-purple-600">Supply Chain Modules</span>:
                         </p>
                         <ul className="text-left text-gray-700 space-y-2 mb-6">
-                            <li>✅ Efficiently utilize production capacity</li>
-                            <li>✅ Calculate material requirements</li>
-                            <li>✅ Optimize production plans</li>
-                            <li>✅ Minimize scrap and waste</li>
+                            <li>📊 <strong>Sales:</strong> Forecast demand and make strategic decisions</li>
+                            <li>🏭 <strong>Production:</strong> Optimize production planning (MRP)</li>
+                            <li>🚚 <strong>Logistics:</strong> Design efficient delivery routes (VRP)</li>
+                            <li>💰 <strong>Purchasing:</strong> Manual role (friend's responsibility)</li>
                         </ul>
                         <p className="text-sm text-gray-600 italic border-l-4 border-purple-400 pl-4">
-                            NOTE: Your decisions do not directly affect other roles.
-                            Your success depends entirely on the Efficiency Index KPI.
+                            NOTE: Each module operates independently.
+                            Your decisions in each role affect only that role's KPIs.
                         </p>
                     </div>
 
@@ -94,11 +300,1029 @@ function HomeScreen({ onStartTurn, currentTurn, totalTurns }) {
                         </div>
                     </div>
 
-                    <button
-                        onClick={onStartTurn}
-                        className="gradient-bg text-white font-bold text-xl px-12 py-4 rounded-full hover:shadow-2xl transform hover:scale-105 transition-all duration-300"
+                    <div className="space-y-4">
+                        <button
+                            onClick={onGoToSales}
+                            className="w-full bg-green-600 text-white font-bold text-xl px-12 py-4 rounded-full hover:bg-green-700 hover:shadow-2xl transform hover:scale-105 transition-all duration-300"
+                        >
+                            📊 Go to Sales Forecasting Module
+                        </button>
+
+                        <button
+                            onClick={onStartTurn}
+                            className="w-full gradient-bg text-white font-bold text-xl px-12 py-4 rounded-full hover:shadow-2xl transform hover:scale-105 transition-all duration-300"
+                        >
+                            🏭 {currentTurn === 1 ? 'Go to Production Module' : 'Go to Production Module'}
+                        </button>
+
+                        <button
+                            onClick={onGoToLogistics}
+                            className="w-full bg-blue-600 text-white font-bold text-xl px-12 py-4 rounded-full hover:bg-blue-700 hover:shadow-2xl transform hover:scale-105 transition-all duration-300"
+                        >
+                            🚚 Go to Logistics Module
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+// Turkey Map Component for Route Visualization
+function TurkeyMap({ customers, selectedCustomers, onCustomerClick, routeOrder, vehicleSpeed }) {
+    // Map dimensions - reduced height to minimize vertical space
+    const mapWidth = 500;
+    const mapHeight = 400;
+    
+    // Coordinate bounds - find actual min/max from customer coordinates
+    const customerX = customers.map(c => c.x);
+    const customerY = customers.map(c => c.y);
+    const minX = Math.min(...customerX) - 5; // Add small padding
+    const maxX = Math.max(...customerX) + 5;
+    const minY = Math.min(...customerY) - 5;
+    const maxY = Math.max(...customerY) + 5;
+    
+    // Scale coordinates to map dimensions with tighter bounds
+    const scaleX = (x) => ((x - minX) / (maxX - minX)) * (mapWidth - 40) + 20;
+    const scaleY = (y) => ((y - minY) / (maxY - minY)) * (mapHeight - 40) + 20;
+    
+    // Calculate distance between two points (Euclidean distance)
+    // Assuming coordinates are in a scale where 1 unit ≈ 10 km (adjust as needed)
+    const KM_PER_UNIT = 10;
+    const calculateDistance = (x1, y1, x2, y2) => {
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        return Math.sqrt(dx * dx + dy * dy) * KM_PER_UNIT;
+    };
+    
+    // Calculate total route distance and time
+    const routeSequence = routeOrder || selectedCustomers;
+    let totalDistance = 0;
+    
+    if (routeSequence.length > 1) {
+        for (let i = 0; i < routeSequence.length - 1; i++) {
+            const customer1 = LOGISTICS_CUSTOMERS.find(c => c.id === routeSequence[i]);
+            const customer2 = LOGISTICS_CUSTOMERS.find(c => c.id === routeSequence[i + 1]);
+            if (customer1 && customer2) {
+                totalDistance += calculateDistance(
+                    customer1.x, customer1.y,
+                    customer2.x, customer2.y
+                );
+            }
+        }
+    }
+    
+    // Calculate total time in hours
+    const totalTimeHours = vehicleSpeed > 0 ? totalDistance / vehicleSpeed : 0;
+    const hours = Math.floor(totalTimeHours);
+    const minutes = Math.round((totalTimeHours - hours) * 60);
+    
+    // Major roads (simplified road network connecting major cities)
+    const roads = [
+        // Horizontal highways
+        { x1: 20, y1: 25, x2: 80, y2: 25 },  // North highway (Istanbul-Ankara)
+        { x1: 15, y1: 45, x2: 85, y2: 45 },  // Central highway (West-East)
+        { x1: 25, y1: 65, x2: 75, y2: 65 },  // South highway
+        // Vertical highways
+        { x1: 25, y1: 20, x2: 25, y2: 80 },  // West highway (Coast)
+        { x1: 50, y1: 20, x2: 50, y2: 75 },  // Central vertical (Ankara-Antalya)
+        { x1: 70, y1: 25, x2: 70, y2: 70 },  // East highway
+        // Diagonal connections
+        { x1: 25, y1: 30, x2: 70, y2: 55 },  // Northwest to Southeast
+        { x1: 70, y1: 30, x2: 20, y2: 65 },  // Northeast to Southwest
+    ];
+    
+    return (
+        <div className="w-full">
+            {/* Route Statistics */}
+            {routeSequence.length > 1 && (
+                <div className="mb-3 p-3 bg-white rounded-lg border border-gray-200 shadow-sm">
+                    <div className="grid grid-cols-2 gap-4 text-sm">
+                        <div>
+                            <p className="text-xs text-gray-500 mb-1">Total Route Distance</p>
+                            <p className="text-lg font-bold text-blue-600">{totalDistance.toFixed(1)} km</p>
+                        </div>
+                        <div>
+                            <p className="text-xs text-gray-500 mb-1">Estimated Travel Time</p>
+                            <p className="text-lg font-bold text-green-600">
+                                {hours > 0 ? `${hours}h ` : ''}{minutes}m
+                            </p>
+                            <p className="text-xs text-gray-400">@ {vehicleSpeed} km/h</p>
+                        </div>
+                    </div>
+                </div>
+            )}
+            
+            <div className="w-full" style={{ borderRadius: '0' }}>
+                <svg
+                    width="100%"
+                    height={mapHeight}
+                    viewBox={`0 0 ${mapWidth} ${mapHeight}`}
+                    className="bg-gradient-to-br from-blue-50 to-green-50"
+                    style={{ maxHeight: '400px', minHeight: '300px', display: 'block' }}
+                    preserveAspectRatio="xMidYMid meet"
+                >
+                {/* Map background - entire area */}
+                <rect
+                    width={mapWidth}
+                    height={mapHeight}
+                    fill="#e8f4f8"
+                />
+                
+                {/* Roads */}
+                {roads.map((road, idx) => (
+                    <line
+                        key={`road-${idx}`}
+                        x1={scaleX(road.x1)}
+                        y1={scaleY(road.y1)}
+                        x2={scaleX(road.x2)}
+                        y2={scaleY(road.y2)}
+                        stroke="#cbd5e0"
+                        strokeWidth="3"
+                        strokeDasharray="5,5"
+                        opacity="0.6"
+                    />
+                ))}
+                
+                {/* Route lines (connecting selected customers in order) */}
+                {routeSequence.length > 1 && routeSequence.map((customerId, index) => {
+                    if (index === 0) return null;
+                    const prevCustomer = LOGISTICS_CUSTOMERS.find(c => c.id === routeSequence[index - 1]);
+                    const currentCustomer = LOGISTICS_CUSTOMERS.find(c => c.id === customerId);
+                    if (!prevCustomer || !currentCustomer) return null;
+                    
+                    return (
+                        <line
+                            key={`route-${index}`}
+                            x1={scaleX(prevCustomer.x)}
+                            y1={scaleY(prevCustomer.y)}
+                            x2={scaleX(currentCustomer.x)}
+                            y2={scaleY(currentCustomer.y)}
+                            stroke="#667eea"
+                            strokeWidth="3"
+                            markerEnd="url(#arrowhead)"
+                            opacity="0.8"
+                        />
+                    );
+                })}
+                
+                {/* Arrow marker definition */}
+                <defs>
+                    <marker
+                        id="arrowhead"
+                        markerWidth="10"
+                        markerHeight="10"
+                        refX="9"
+                        refY="3"
+                        orient="auto"
                     >
-                        {currentTurn === 1 ? 'Start Simulation' : 'Next Turn'}
+                        <polygon points="0 0, 10 3, 0 6" fill="#667eea" />
+                    </marker>
+                </defs>
+                
+                {/* Customer markers */}
+                {customers.map((customer) => {
+                    const isSelected = selectedCustomers.includes(customer.id);
+                    const routeIndex = routeSequence.indexOf(customer.id);
+                    const isInRoute = routeIndex !== -1;
+                    
+                    return (
+                        <g key={customer.id}>
+                            {/* Customer circle */}
+                            <circle
+                                cx={scaleX(customer.x)}
+                                cy={scaleY(customer.y)}
+                                r={isSelected ? 12 : 8}
+                                fill={isSelected ? (isInRoute ? "#667eea" : "#48bb78") : "#e2e8f0"}
+                                stroke={isSelected ? "#2d3748" : "#718096"}
+                                strokeWidth={isSelected ? 2 : 1}
+                                className="cursor-pointer hover:opacity-80"
+                                onClick={() => onCustomerClick(customer.id)}
+                            />
+                            
+                            {/* Route number label */}
+                            {isInRoute && (
+                                <text
+                                    x={scaleX(customer.x)}
+                                    y={scaleY(customer.y) - 18}
+                                    textAnchor="middle"
+                                    className="text-xs font-bold fill-purple-700 pointer-events-none"
+                                    fontSize="12"
+                                >
+                                    {routeIndex + 1}
+                                </text>
+                            )}
+                            
+                            {/* Customer label */}
+                            <text
+                                x={scaleX(customer.x)}
+                                y={scaleY(customer.y) + 25}
+                                textAnchor="middle"
+                                className="text-xs font-semibold fill-gray-700 pointer-events-none"
+                                fontSize="10"
+                            >
+                                {customer.name}
+                            </text>
+                        </g>
+                    );
+                })}
+                </svg>
+            </div>
+            
+            {/* Legend */}
+            <div className="mt-3 flex flex-wrap gap-4 text-xs text-gray-600">
+                <div className="flex items-center gap-2">
+                    <div className="w-4 h-4 rounded-full bg-green-400 border-2 border-gray-700"></div>
+                    <span>Selected</span>
+                </div>
+                <div className="flex items-center gap-2">
+                    <div className="w-4 h-4 rounded-full bg-purple-500 border-2 border-gray-700"></div>
+                    <span>In Route</span>
+                </div>
+                <div className="flex items-center gap-2">
+                    <div className="w-4 h-4 rounded-full bg-gray-300 border border-gray-500"></div>
+                    <span>Not Selected</span>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+// Logistics Screen (VRP Mode) - UI Only
+function LogisticsScreen({ onBackToHome }) {
+    const [vehicleCapacity, setVehicleCapacity] = useState(LOGISTICS_CONFIG.vehicleBaseCapacity);
+    const [vehicleSpeed, setVehicleSpeed] = useState(70);
+    const [selectedCustomers, setSelectedCustomers] = useState(LOGISTICS_CUSTOMERS.map(c => c.id));
+
+    const totalDemand = LOGISTICS_CUSTOMERS
+        .filter(c => selectedCustomers.includes(c.id))
+        .reduce((sum, c) => sum + c.demand, 0);
+
+    const capacityRatio = totalDemand / vehicleCapacity; // Actual ratio (can exceed 1)
+    const capacityUtilization = Math.min(1, capacityRatio); // For bar width (max 100%)
+    const exceedsCapacity = capacityRatio > 1;
+
+    // Calculate total route distance
+    const KM_PER_UNIT = 10; // 1 coordinate unit = 10 km
+    const calculateDistance = (x1, y1, x2, y2) => {
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        return Math.sqrt(dx * dx + dy * dy) * KM_PER_UNIT;
+    };
+
+    let totalRouteDistance = 0;
+    if (selectedCustomers.length > 1) {
+        for (let i = 0; i < selectedCustomers.length - 1; i++) {
+            const customer1 = LOGISTICS_CUSTOMERS.find(c => c.id === selectedCustomers[i]);
+            const customer2 = LOGISTICS_CUSTOMERS.find(c => c.id === selectedCustomers[i + 1]);
+            if (customer1 && customer2) {
+                totalRouteDistance += calculateDistance(
+                    customer1.x, customer1.y,
+                    customer2.x, customer2.y
+                );
+            }
+        }
+    }
+
+    // Calculate transportation cost based on distance
+    // Cost formula: Base cost + (Distance × Cost per km)
+    const BASE_COST = 5000; // Base cost for starting the route
+    const COST_PER_KM = 25; // Cost per kilometer
+    const calculatedTransportCost = BASE_COST + (totalRouteDistance * COST_PER_KM);
+
+    // Calculate theoretical minimum cost (optimal route - shortest possible distance)
+    // This is calculated as the minimum spanning tree or optimal TSP solution
+    // For simplicity, we'll use a heuristic: minimum cost if we could visit all customers with optimal route
+    // We'll estimate it as 70% of the current route cost (assuming current route is not optimal)
+    const estimatedMinimumCost = selectedCustomers.length > 1 
+        ? (BASE_COST + (totalRouteDistance * 0.7 * COST_PER_KM))
+        : BASE_COST;
+
+    // Use calculated cost for efficiency (player cost is now automatically calculated from distance)
+    const playerCost = calculatedTransportCost;
+    // Efficiency formula: Minimum Cost / Player Cost (closer to 1 is better)
+    // Efficiency = 1 means player achieved optimal cost
+    // Efficiency < 1 means player cost is higher than optimal
+    const efficiency = playerCost > 0 && selectedCustomers.length > 1 
+        ? Math.min(1, estimatedMinimumCost / playerCost) 
+        : null;
+
+    const toggleCustomer = (id) => {
+        setSelectedCustomers((prev) =>
+            prev.includes(id) ? prev.filter(cId => cId !== id) : [...prev, id]
+        );
+    };
+
+    return (
+        <div className="min-h-screen bg-gray-50 p-6">
+            {/* Header */}
+            <div className="max-w-7xl mx-auto mb-6">
+                <div className="bg-white rounded-xl card-shadow p-6 flex justify-between items-center">
+                    <div>
+                        <h1 className="text-3xl font-bold text-gray-800">🚚 Logistics</h1>
+                        <p className="text-gray-600 mt-1">
+                            Create transportation plan with customer coordinates, fixed demands, and vehicle capacity.
+                        </p>
+                    </div>
+                    <button
+                        onClick={onBackToHome}
+                        className="bg-gray-200 text-gray-700 px-6 py-2 rounded-lg hover:bg-gray-300 transition-colors"
+                    >
+                        ← Home
+                    </button>
+                </div>
+            </div>
+
+            <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-6">
+                {/* Left Column – Customer List & Demands */}
+                <div className="space-y-6">
+                    <div className="bg-white rounded-xl card-shadow p-6">
+                        <h3 className="text-lg font-bold text-gray-800 mb-4">
+                            📍 Customer Coordinates and Fixed Demands
+                        </h3>
+                        <p className="text-xs text-gray-500 mb-3">
+                            This customer list and demands are only used by the <strong>Logistics Module</strong>.
+                        </p>
+                        <div className="space-y-2">
+                            {LOGISTICS_CUSTOMERS.map((customer) => (
+                                <button
+                                    key={customer.id}
+                                    onClick={() => toggleCustomer(customer.id)}
+                                    className={`w-full flex items-center justify-between px-3 py-2 rounded-lg border text-sm transition-all ${
+                                        selectedCustomers.includes(customer.id)
+                                            ? 'bg-blue-50 border-blue-300'
+                                            : 'bg-white border-gray-200 hover:border-blue-200'
+                                    }`}
+                                >
+                                    <div className="text-left">
+                                        <p className="font-semibold text-gray-800">{customer.name}</p>
+                                        <p className="text-[11px] text-gray-500">
+                                            Demand: {customer.demand} units
+                                        </p>
+                                    </div>
+                                    <div className="text-right text-[11px] text-gray-500">
+                                        (x: {customer.x}, y: {customer.y})
+                                    </div>
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className="bg-white rounded-xl card-shadow p-6">
+                        <h3 className="text-lg font-bold text-gray-800 mb-4">🚦 Transportation Speed</h3>
+                        <label className="block text-gray-700 text-sm font-medium mb-2">
+                            Vehicle Speed (km/h)
+                        </label>
+                        <input
+                            type="range"
+                            className="w-full"
+                            min={LOGISTICS_CONFIG.vehicleSpeedRange[0]}
+                            max={LOGISTICS_CONFIG.vehicleSpeedRange[1]}
+                            value={vehicleSpeed}
+                            onChange={(e) => setVehicleSpeed(Number(e.target.value))}
+                        />
+                        <div className="flex justify-between text-xs text-gray-500 mt-1">
+                            <span>{LOGISTICS_CONFIG.vehicleSpeedRange[0]} km/s</span>
+                            <span>{vehicleSpeed} km/s</span>
+                            <span>{LOGISTICS_CONFIG.vehicleSpeedRange[1]} km/s</span>
+                        </div>
+
+                        <p className="text-xs text-gray-500 mt-4 italic">
+                            Note: In this demo, speed is only shown as a decision parameter; full VRP calculation will be added in later stages.
+                        </p>
+                    </div>
+
+                    <div className="bg-white rounded-xl card-shadow p-6">
+                        <h3 className="text-lg font-bold text-gray-800 mb-4">🚛 Vehicle Capacity</h3>
+                        <label className="block text-gray-700 text-sm font-medium mb-2">
+                            Vehicle Capacity (units)
+                        </label>
+                        <input
+                            type="number"
+                            className="w-full border-2 border-gray-300 rounded-lg px-4 py-3 text-lg focus:border-purple-500 focus:outline-none"
+                            value={vehicleCapacity}
+                            min={LOGISTICS_CONFIG.vehicleCapacityRange[0]}
+                            max={LOGISTICS_CONFIG.vehicleCapacityRange[1]}
+                            onChange={(e) => setVehicleCapacity(Number(e.target.value) || LOGISTICS_CONFIG.vehicleCapacityRange[0])}
+                        />
+                        <p className="text-xs text-gray-500 mt-1">
+                            Range: {LOGISTICS_CONFIG.vehicleCapacityRange[0]} – {LOGISTICS_CONFIG.vehicleCapacityRange[1]} units
+                        </p>
+
+                        <div className="mt-6">
+                            <p className="text-sm text-gray-600 mb-2">Capacity Utilization</p>
+                            <div className="w-full bg-gray-200 rounded-full h-4">
+                                <div
+                                    className={`h-4 rounded-full ${
+                                        exceedsCapacity
+                                            ? 'bg-red-500'
+                                            : capacityUtilization < 0.8
+                                            ? 'bg-yellow-400'
+                                            : 'bg-green-500'
+                                    }`}
+                                    style={{ width: `${Math.min(100, capacityUtilization * 100)}%` }}
+                                ></div>
+                            </div>
+                            <p className={`text-xs mt-1 font-medium ${
+                                exceedsCapacity ? 'text-red-600' : 'text-gray-500'
+                            }`}>
+                                Total demand / vehicle capacity = {totalDemand} / {vehicleCapacity}
+                                {exceedsCapacity && (
+                                    <span className="block text-red-600 font-bold mt-1">
+                                        ⚠️ Capacity exceeded! ({((capacityRatio - 1) * 100).toFixed(1)}% over)
+                                    </span>
+                                )}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Middle Column – Route Preview */}
+                <div className="space-y-6">
+
+                    <div className="bg-white rounded-xl card-shadow p-6">
+                        <h3 className="text-lg font-bold text-gray-800 mb-4">🗺️ Route Preview - Turkey Map</h3>
+                        <p className="text-xs text-gray-500 mb-3">
+                            Click on customer markers on the map to select/deselect them. The route will be drawn automatically.
+                        </p>
+                        
+                        {/* Interactive Turkey Map */}
+                        <div className="w-full">
+                            <TurkeyMap
+                                customers={LOGISTICS_CUSTOMERS}
+                                selectedCustomers={selectedCustomers}
+                                onCustomerClick={toggleCustomer}
+                                routeOrder={selectedCustomers}
+                                vehicleSpeed={vehicleSpeed}
+                            />
+                        </div>
+                        
+                        {/* Route Summary List */}
+                        {selectedCustomers.length > 0 && (
+                            <div className="mt-4 pt-4 border-t border-gray-200">
+                                <p className="text-xs font-semibold text-gray-700 mb-2">Route Sequence:</p>
+                                <div className="space-y-1 max-h-32 overflow-y-auto">
+                                    {selectedCustomers.map((id, index) => {
+                                        const customer = LOGISTICS_CUSTOMERS.find(c => c.id === id);
+                                        if (!customer) return null;
+                                        return (
+                                            <div
+                                                key={id}
+                                                className="flex items-center justify-between px-2 py-1 bg-gray-50 rounded text-xs"
+                                            >
+                                                <div className="flex items-center gap-2">
+                                                    <span className="w-4 h-4 rounded-full bg-purple-500 text-white flex items-center justify-center text-[9px] font-bold">
+                                                        {index + 1}
+                                                    </span>
+                                                    <span className="font-semibold text-gray-800">{customer.name}</span>
+                                                </div>
+                                                <span className="text-[10px] text-gray-500">
+                                                    {customer.demand} units
+                                                </span>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </div>
+
+                {/* Right Column – KPI & Route Preview */}
+                <div className="space-y-6">
+                    <div className="bg-white rounded-xl card-shadow p-6">
+                        <h3 className="text-lg font-bold text-gray-800 mb-4">📊 Logistics Efficiency Indicator</h3>
+
+                        <div className="mb-4">
+                            <p className="text-sm text-gray-700 mb-1">KPI Definition:</p>
+                            <p className="text-sm text-gray-600">
+                                <strong>Efficiency</strong> ={' '}
+                                <span className="font-mono">
+                                    (Minimum Transportation Cost) / (Player Transportation Cost)
+                                </span>
+                            </p>
+                        </div>
+
+                        <div className="bg-gray-50 rounded-lg p-4 mb-4 border border-gray-200">
+                            <p className="text-xs font-mono text-gray-700 mb-1">
+                                Estimated Minimum Cost ≈ ${estimatedMinimumCost.toLocaleString('en-US')}
+                            </p>
+                            <p className="text-xs font-mono text-gray-700">
+                                Player Transportation Cost = ${playerCost.toLocaleString('en-US')}
+                            </p>
+                            <p className="text-xs text-gray-500 mt-2 italic">
+                                (Automatically calculated from route distance)
+                            </p>
+                        </div>
+
+                        {efficiency !== null && selectedCustomers.length > 1 ? (
+                            <div className="space-y-3">
+                                <div className="flex justify-between items-center">
+                                    <span className="text-sm text-gray-600">Logistics Efficiency Score:</span>
+                                    <span className="text-2xl font-bold text-purple-600">
+                                        {(efficiency * 100).toFixed(2)}%
+                                    </span>
+                                </div>
+                                <div className="w-full bg-gray-200 rounded-full h-5">
+                                    <div
+                                        className={`h-5 rounded-full flex items-center justify-center text-xs text-white font-bold ${
+                                            efficiency >= 0.9
+                                                ? 'bg-green-500'
+                                                : efficiency >= 0.7
+                                                ? 'bg-yellow-500'
+                                                : 'bg-red-500'
+                                        }`}
+                                        style={{ width: `${Math.min(100, efficiency * 100)}%` }}
+                                    >
+                                        {(efficiency * 100).toFixed(2)}%
+                                    </div>
+                                </div>
+                            </div>
+                        ) : (
+                            <p className="text-xs text-gray-400 mt-2">
+                                Select at least 2 customers to calculate route and efficiency score.
+                            </p>
+                        )}
+
+                        <div className="mt-4 p-4 bg-blue-50 rounded-lg border-l-4 border-blue-400">
+                            <p className="text-xs text-blue-800">
+                                Goal: Get player transportation cost as close as possible to theoretical minimum
+                                (<strong>the closer the ratio is to 1, the better</strong>).
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="bg-white rounded-xl card-shadow p-6">
+                        <h3 className="text-lg font-bold text-gray-800 mb-4">📦 Total Demand Summary</h3>
+                        <div className="p-4 bg-green-50 rounded-lg border border-green-200">
+                            <p className="text-xs text-gray-600 mb-1">Total demand for selected customers:</p>
+                            <p className="text-3xl font-bold text-green-700">{totalDemand} units</p>
+                        </div>
+                    </div>
+
+                    <div className="bg-white rounded-xl card-shadow p-6">
+                        <h3 className="text-lg font-bold text-gray-800 mb-4">💰 Distance-Based Cost Calculation</h3>
+                        
+                        <div className="mb-4">
+                            <div className="flex justify-between items-center mb-2">
+                                <span className="text-sm text-gray-600">Total Route Distance:</span>
+                                <span className="text-lg font-bold text-blue-600">
+                                    {totalRouteDistance.toFixed(1)} km
+                                </span>
+                            </div>
+                            
+                            <div className="bg-gray-50 rounded-lg p-3 mb-3 border border-gray-200">
+                                <p className="text-xs text-gray-600 mb-2">Cost Formula:</p>
+                                <p className="text-xs font-mono text-gray-700 mb-1">
+                                    Cost = Base Cost + (Distance × Cost/km)
+                                </p>
+                                <p className="text-xs font-mono text-gray-700">
+                                    = ${BASE_COST.toLocaleString('en-US')} + ({totalRouteDistance.toFixed(1)} × ${COST_PER_KM})
+                                </p>
+                            </div>
+
+                            <div className="p-4 bg-purple-50 rounded-lg border-2 border-purple-200">
+                                <p className="text-xs text-gray-600 mb-1">Estimated Transportation Cost:</p>
+                                <p className="text-2xl font-bold text-purple-700">
+                                    ${calculatedTransportCost.toLocaleString('en-US')}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="mt-4 pt-4 border-t border-gray-200">
+                            <p className="text-xs text-gray-500 mb-2">Cost Breakdown:</p>
+                            <div className="space-y-2 text-xs">
+                                <div className="flex justify-between">
+                                    <span className="text-gray-600">Base Cost:</span>
+                                    <span className="font-semibold">${BASE_COST.toLocaleString('en-US')}</span>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span className="text-gray-600">Distance Cost ({totalRouteDistance.toFixed(1)} km × ${COST_PER_KM}):</span>
+                                    <span className="font-semibold">${(totalRouteDistance * COST_PER_KM).toLocaleString('en-US')}</span>
+                                </div>
+                                <div className="flex justify-between pt-2 border-t border-gray-200">
+                                    <span className="text-gray-700 font-semibold">Total:</span>
+                                    <span className="text-purple-700 font-bold">${calculatedTransportCost.toLocaleString('en-US')}</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="mt-4 p-3 bg-yellow-50 rounded-lg border-l-4 border-yellow-400">
+                            <p className="text-xs text-yellow-800">
+                                <strong>Note:</strong> As route distance increases, transportation cost increases proportionally. 
+                                Optimize your route to minimize total distance and cost.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+// Sales Forecasting Screen
+function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
+    const [forecastValue, setForecastValue] = useState('');
+    const [forecastMethod, setForecastMethod] = useState('moving_average');
+    const [strategicChoices, setStrategicChoices] = useState({
+        marketing: 'none',
+        pricing: 'standard',
+        logistics_support: 'none',
+        quality_investment: 'none'
+    });
+    const [showMethodDetails, setShowMethodDetails] = useState(false);
+
+    // Safety check: ensure salesData exists with all required properties
+    const salesData = (gameState && gameState.salesData) || {
+        demandHistory: SALES_CONFIG.initialDemandHistory,
+        forecastHistory: [],
+        strategicDecisions: {
+            marketing: 'none',
+            pricing: 'standard',
+            logistics_support: 'none',
+            quality_investment: 'none'
+        }
+    };
+
+    // Calculate suggested forecast based on method
+    const suggestedForecast = forecastMethod === 'moving_average'
+        ? calculateMovingAverage(salesData.demandHistory)
+        : calculateExponentialSmoothing(salesData.demandHistory, SALES_CONFIG.smoothingAlpha);
+
+    // Calculate total strategic cost
+    const totalStrategicCost = getTotalStrategicCost(strategicChoices);
+
+    // Get price multiplier
+    const priceMultiplier = getPriceMultiplier(strategicChoices);
+
+    // Calculate potential revenue
+    const potentialRevenue = forecastValue
+        ? parseInt(forecastValue) * SALES_CONFIG.basePrice * priceMultiplier
+        : 0;
+
+    const handleSubmit = () => {
+        if (forecastValue && parseInt(forecastValue) > 0) {
+            onSubmitDecision({
+                forecast: parseInt(forecastValue),
+                forecastMethod,
+                strategicChoices
+            });
+        }
+    };
+
+    return (
+        <div className="min-h-screen bg-gray-50 p-6">
+            {/* Header */}
+            <div className="max-w-7xl mx-auto mb-6">
+                <div className="bg-white rounded-xl card-shadow p-6 flex justify-between items-center">
+                    <div>
+                        <h1 className="text-3xl font-bold text-gray-800">📊 Sales Forecasting</h1>
+                        <p className="text-gray-600 mt-1">Turn {gameState.currentTurn} / {GAME_CONFIG.totalTurns}</p>
+                    </div>
+                    <button
+                        onClick={onBackToHome}
+                        className="bg-gray-200 text-gray-700 px-6 py-2 rounded-lg hover:bg-gray-300 transition-colors"
+                    >
+                        ← Home
+                    </button>
+                </div>
+            </div>
+
+            <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-6">
+                {/* Left Column - Historical Data & Market Info */}
+                <div className="space-y-6">
+                    {/* Historical Demand Data */}
+                    <div className="bg-white rounded-xl card-shadow p-6">
+                        <h3 className="text-lg font-bold text-gray-800 mb-4">
+                            📊 Historical Demand Data
+                        </h3>
+                        <div className="space-y-3">
+                            {salesData.demandHistory.map((record, index) => (
+                                <div key={index} className="p-3 bg-blue-50 rounded-lg">
+                                    <div className="flex justify-between">
+                                        <span className="text-gray-600">Turn {record.turn}:</span>
+                                        <span className="font-bold text-blue-700">
+                                            {record.demand} units
+                                        </span>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                        <p className="text-xs text-gray-500 mt-3 italic">
+                            Use this historical data to forecast Turn {gameState.currentTurn} demand
+                        </p>
+                    </div>
+
+                    {/* Market Information */}
+                    <div className="bg-white rounded-xl card-shadow p-6">
+                        <h3 className="text-lg font-bold text-gray-800 mb-4">
+                            📈 Market Information
+                        </h3>
+                        <div className="space-y-2 text-sm">
+                            <div className="flex justify-between p-2 bg-gray-50 rounded">
+                                <span className="text-gray-600">Market Growth Rate:</span>
+                                <span className="font-bold text-green-600">+5% per turn</span>
+                            </div>
+                            <div className="flex justify-between p-2 bg-gray-50 rounded">
+                                <span className="text-gray-600">Base Price:</span>
+                                <span className="font-bold">₺{SALES_CONFIG.basePrice}</span>
+                            </div>
+                            <div className="flex justify-between p-2 bg-gray-50 rounded">
+                                <span className="text-gray-600">Demand Volatility:</span>
+                                <span className="font-bold text-yellow-600">±15%</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Middle Column - Demand Trend & Strategic Decisions */}
+                <div className="space-y-6">
+                    {/* Demand Trend Visualization */}
+                    <div className="bg-white rounded-xl card-shadow p-6">
+                        <h3 className="text-lg font-bold text-gray-800 mb-4">
+                            📈 Demand Trend
+                        </h3>
+
+                        <div className="flex items-end justify-around h-48 bg-gray-50 rounded-lg p-4">
+                            {salesData.demandHistory.map((record, index) => {
+                                const forecastNum = parseInt(forecastValue) || 0;
+                                const allValues = [...salesData.demandHistory.map(r => r.demand), forecastNum].filter(v => v > 0);
+                                const minDemand = Math.min(...allValues);
+                                const maxDemand = Math.max(...allValues);
+
+                                // Use fixed pixel heights for better visibility (100-160px range)
+                                const range = maxDemand - minDemand;
+                                const heightPx = range > 0
+                                    ? 100 + ((record.demand - minDemand) / range) * 60
+                                    : 130;
+
+                                return (
+                                    <div className="flex flex-col items-center" key={index}>
+                                        <div className="text-xs font-bold text-gray-700 mb-1">
+                                            {record.demand}
+                                        </div>
+                                        <div
+                                            className="w-16 bg-gradient-to-t from-blue-500 to-blue-300 rounded-t transition-all duration-300"
+                                            style={{ height: `${heightPx}px` }}
+                                        ></div>
+                                        <div className="text-xs text-gray-500 mt-2">
+                                            T{record.turn}
+                                        </div>
+                                    </div>
+                                );
+                            })}
+
+                            {/* Forecast prediction bar */}
+                            {forecastValue && parseInt(forecastValue) > 0 && (
+                                <div className="flex flex-col items-center">
+                                    <div className="text-xs font-bold text-purple-700 mb-1">
+                                        {forecastValue}
+                                    </div>
+                                    <div
+                                        className="w-16 bg-gradient-to-t from-purple-500 to-purple-300 rounded-t border-2 border-dashed border-purple-600 transition-all duration-300"
+                                        style={{
+                                            height: `${(() => {
+                                                const forecastNum = parseInt(forecastValue);
+                                                const allValues = [...salesData.demandHistory.map(r => r.demand), forecastNum].filter(v => v > 0);
+                                                const minDemand = Math.min(...allValues);
+                                                const maxDemand = Math.max(...allValues);
+                                                const range = maxDemand - minDemand;
+
+                                                return range > 0
+                                                    ? 100 + ((forecastNum - minDemand) / range) * 60
+                                                    : 130;
+                                            })()}px`
+                                        }}
+                                    ></div>
+                                    <div className="text-xs text-purple-600 mt-2 font-bold">
+                                        Forecast
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Strategic Decisions */}
+                    <div className="bg-white rounded-xl card-shadow p-6">
+                        <h3 className="text-lg font-bold text-gray-800 mb-4">
+                            💡 Strategic Decisions
+                        </h3>
+                        <p className="text-xs text-gray-500 mb-2">
+                            Make strategic choices that could impact other departments
+                        </p>
+                        <p className="text-xs text-purple-600 font-semibold mb-4 italic">
+                            (Display only - for demo purposes)
+                        </p>
+
+                        <div className="space-y-4">
+                            {STRATEGIC_DECISIONS.map((decision) => (
+                                <div key={decision.id} className="border border-gray-200 rounded-lg p-3">
+                                    <h4 className="font-bold text-gray-800 mb-1 text-sm">
+                                        {decision.question}
+                                    </h4>
+                                    <p className="text-xs text-gray-500 mb-2">
+                                        {decision.description}
+                                    </p>
+
+                                    <div className="space-y-2">
+                                        {decision.options.map((option) => (
+                                            <button
+                                                key={option.value}
+                                                onClick={() => setStrategicChoices({
+                                                    ...strategicChoices,
+                                                    [decision.id]: option.value
+                                                })}
+                                                className={`w-full p-2 rounded-lg border-2 transition-all text-left ${
+                                                    strategicChoices[decision.id] === option.value
+                                                        ? 'border-purple-500 bg-purple-50'
+                                                        : 'border-gray-200 hover:border-purple-300'
+                                                }`}
+                                            >
+                                                <div className="flex justify-between items-start">
+                                                    <div>
+                                                        <p className="font-semibold text-xs text-gray-800">
+                                                            {option.label}
+                                                        </p>
+                                                        <p className="text-[10px] text-gray-600 mt-1">
+                                                            {option.effect}
+                                                        </p>
+                                                    </div>
+                                                    {option.cost > 0 && (
+                                                        <span className="text-xs font-bold text-red-600">
+                                                            ₺{option.cost.toLocaleString()}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+
+                {/* Right Column - Forecast Method, Input & Summary */}
+                <div className="space-y-6">
+                    {/* Forecast Method Selection */}
+                    <div className="bg-white rounded-xl card-shadow p-6">
+                        <div className="flex justify-between items-center mb-4">
+                            <h3 className="text-lg font-bold text-gray-800">
+                                🧮 Forecast Method
+                            </h3>
+                            <button
+                                onClick={() => setShowMethodDetails(!showMethodDetails)}
+                                className="text-purple-600 text-sm font-medium hover:underline"
+                            >
+                                {showMethodDetails ? 'Hide' : 'Show'} Formula
+                            </button>
+                        </div>
+
+                        <div className="space-y-3">
+                            <button
+                                onClick={() => setForecastMethod('moving_average')}
+                                className={`w-full p-4 rounded-lg border-2 transition-all ${
+                                    forecastMethod === 'moving_average'
+                                        ? 'border-purple-500 bg-purple-50'
+                                        : 'border-gray-200 hover:border-purple-300'
+                                }`}
+                            >
+                                <p className="font-bold text-gray-800">Moving Average</p>
+                                <p className="text-xs text-gray-600 mt-1">
+                                    Average of last 3 turns
+                                </p>
+                            </button>
+
+                            <button
+                                onClick={() => setForecastMethod('exponential_smoothing')}
+                                className={`w-full p-4 rounded-lg border-2 transition-all ${
+                                    forecastMethod === 'exponential_smoothing'
+                                        ? 'border-purple-500 bg-purple-50'
+                                        : 'border-gray-200 hover:border-purple-300'
+                                }`}
+                            >
+                                <p className="font-bold text-gray-800">Exponential Smoothing</p>
+                                <p className="text-xs text-gray-600 mt-1">
+                                    Weighted recent data (α=0.3)
+                                </p>
+                            </button>
+                        </div>
+
+                        {showMethodDetails && (
+                            <div className="mt-4 p-4 bg-gray-50 rounded-lg border border-gray-200">
+                                {forecastMethod === 'moving_average' ? (
+                                    <div>
+                                        <p className="text-sm font-mono text-gray-700 mb-2">
+                                            F_t = (D_t-1 + D_t-2 + D_t-3) / 3
+                                        </p>
+                                        {salesData.demandHistory.length >= 3 && (
+                                            <p className="text-xs font-mono text-gray-600">
+                                                = ({salesData.demandHistory[2].demand} + {salesData.demandHistory[1].demand} + {salesData.demandHistory[0].demand}) / 3
+                                            </p>
+                                        )}
+                                        <p className="text-xs font-mono text-purple-600 mt-2 font-bold">
+                                            Suggested: {suggestedForecast}
+                                        </p>
+                                    </div>
+                                ) : (
+                                    <div>
+                                        <p className="text-sm font-mono text-gray-700 mb-2">
+                                            F_t = α × D_t-1 + (1-α) × F_t-1
+                                        </p>
+                                        <p className="text-xs text-gray-600">
+                                            α = {SALES_CONFIG.smoothingAlpha} (smoothing factor)
+                                        </p>
+                                        <p className="text-xs font-mono text-purple-600 mt-2 font-bold">
+                                            Suggested: {suggestedForecast}
+                                        </p>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Forecast Input */}
+                    <div className="bg-white rounded-xl card-shadow p-6">
+                        <h3 className="text-lg font-bold text-gray-800 mb-4">
+                            📝 Your Forecast
+                        </h3>
+
+                        <label className="block text-gray-700 font-medium mb-2">
+                            Demand Forecast for Turn {gameState.currentTurn}
+                        </label>
+                        <input
+                            type="number"
+                            value={forecastValue}
+                            onChange={(e) => setForecastValue(e.target.value)}
+                            className="w-full border-2 border-gray-300 rounded-lg px-4 py-3 text-lg focus:border-purple-500 focus:outline-none"
+                            placeholder="Enter demand forecast"
+                            min="0"
+                        />
+                        <p className="text-xs text-gray-500 mt-1">
+                            Suggested: {suggestedForecast} units (range: {Math.floor(suggestedForecast * 0.85)} - {Math.ceil(suggestedForecast * 1.15)})
+                        </p>
+
+                        {forecastValue && parseInt(forecastValue) > 0 && (
+                            <div className="mt-4 p-4 bg-blue-50 rounded-lg">
+                                <p className="text-sm text-gray-600 mb-1">Potential Revenue:</p>
+                                <p className="text-2xl font-bold text-blue-600">
+                                    ₺{potentialRevenue.toLocaleString()}
+                                </p>
+                                <p className="text-xs text-gray-500 mt-1">
+                                    ({forecastValue} units × ₺{(SALES_CONFIG.basePrice * priceMultiplier).toFixed(2)})
+                                </p>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Strategic Decisions Summary */}
+                    <div className="bg-white rounded-xl card-shadow p-6">
+                        <h3 className="text-lg font-bold text-gray-800 mb-4">
+                            💰 Decision Cost Summary
+                        </h3>
+
+                        <div className="space-y-2 text-sm">
+                            {Object.entries(strategicChoices).map(([key, value]) => {
+                                const decision = STRATEGIC_DECISIONS.find(d => d.id === key);
+                                if (!decision) return null;
+
+                                const option = decision.options.find(o => o.value === value);
+                                if (!option || !option.cost || option.cost === 0) return null;
+
+                                return (
+                                    <div key={key} className="flex justify-between p-2 bg-gray-50 rounded">
+                                        <span className="text-gray-600 text-xs">{decision.question}:</span>
+                                        <span className="font-bold text-red-600 text-xs">
+                                            ₺{(option.cost || 0).toLocaleString()}
+                                        </span>
+                                    </div>
+                                );
+                            })}
+                        </div>
+
+                        <div className="mt-4 pt-4 border-t border-gray-200">
+                            <div className="flex justify-between">
+                                <span className="font-bold text-gray-800">Total Investment:</span>
+                                <span className="text-xl font-bold text-purple-600">
+                                    ₺{(totalStrategicCost || 0).toLocaleString()}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Submit Button */}
+                    <button
+                        onClick={handleSubmit}
+                        disabled={!forecastValue || parseInt(forecastValue) <= 0}
+                        className={`w-full py-4 rounded-xl font-bold text-lg transition-all ${
+                            forecastValue && parseInt(forecastValue) > 0
+                                ? 'gradient-bg text-white hover:shadow-2xl transform hover:scale-105'
+                                : 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                        }`}
+                    >
+                        {forecastValue && parseInt(forecastValue) > 0
+                            ? 'Submit Forecast and Continue'
+                            : 'Enter forecast to continue'}
                     </button>
                 </div>
             </div>
@@ -631,6 +1855,232 @@ function ResultsScreen({ gameState, turnResults, onContinue }) {
     );
 }
 
+// Sales Results Screen
+function SalesResultsScreen({ gameState, turnResults, onContinue }) {
+    const {
+        forecast,
+        forecastMethod,
+        actualDemand,
+        forecastError,
+        forecastAccuracy,
+        revenue,
+        strategicDecisions,
+        strategicCosts
+    } = turnResults;
+
+    return (
+        <div className="min-h-screen bg-gray-50 p-6">
+            <div className="max-w-5xl mx-auto">
+                {/* Header */}
+                <div className="bg-white rounded-xl card-shadow p-6 mb-6">
+                    <h1 className="text-3xl font-bold text-gray-800 text-center">
+                        Turn {gameState.currentTurn} - Sales Results
+                    </h1>
+                </div>
+
+                {/* Forecast vs Actual */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                    <div className="bg-white rounded-xl card-shadow p-6">
+                        <h3 className="text-lg font-bold text-gray-800 mb-4">
+                            📊 Demand Forecast vs Actual
+                        </h3>
+
+                        <div className="space-y-4">
+                            <div className="p-4 bg-blue-50 rounded-lg">
+                                <p className="text-sm text-gray-600 mb-1">Your Forecast:</p>
+                                <p className="text-3xl font-bold text-blue-600">{forecast}</p>
+                            </div>
+
+                            <div className="p-4 bg-green-50 rounded-lg">
+                                <p className="text-sm text-gray-600 mb-1">Actual Demand:</p>
+                                <p className="text-3xl font-bold text-green-600">{actualDemand}</p>
+                            </div>
+
+                            <div className={`p-4 rounded-lg ${
+                                forecastError <= forecast * 0.05 ? 'bg-green-50' :
+                                forecastError <= forecast * 0.10 ? 'bg-yellow-50' : 'bg-red-50'
+                            }`}>
+                                <p className="text-sm text-gray-600 mb-1">Forecast Error:</p>
+                                <p className={`text-3xl font-bold ${
+                                    forecastError <= forecast * 0.05 ? 'text-green-600' :
+                                    forecastError <= forecast * 0.10 ? 'text-yellow-600' : 'text-red-600'
+                                }`}>
+                                    {forecastError} units
+                                </p>
+                                <p className="text-xs text-gray-500 mt-1">
+                                    ({((forecastError / actualDemand) * 100).toFixed(1)}% deviation)
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* KPI Card */}
+                    <div className="bg-white rounded-xl card-shadow p-6">
+                        <h3 className="text-lg font-bold text-gray-800 mb-4">
+                            🎯 Forecast Accuracy KPI
+                        </h3>
+
+                        <div className="mb-6">
+                            <div className="flex justify-between mb-2">
+                                <span className="text-gray-600">Accuracy Score:</span>
+                                <span className="font-bold text-2xl text-purple-600">
+                                    {(forecastAccuracy * 100).toFixed(1)}%
+                                </span>
+                            </div>
+                            <div className="w-full bg-gray-200 rounded-full h-6">
+                                <div
+                                    className={`h-6 rounded-full flex items-center justify-center text-sm text-white font-bold transition-all duration-500 ${
+                                        forecastAccuracy >= 0.95 ? 'bg-green-500' :
+                                        forecastAccuracy >= 0.85 ? 'bg-yellow-500' : 'bg-red-500'
+                                    }`}
+                                    style={{ width: `${forecastAccuracy * 100}%` }}
+                                >
+                                    {(forecastAccuracy * 100).toFixed(1)}%
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="bg-purple-50 rounded-lg p-4 border-2 border-purple-200">
+                            <p className="text-sm text-gray-700 mb-2">
+                                <strong>Formula:</strong>
+                            </p>
+                            <p className="text-xs font-mono text-gray-600">
+                                Accuracy = 1 - (|D_t - F_t| / D_t)
+                            </p>
+                            <p className="text-xs font-mono text-gray-600 mt-1">
+                                = 1 - ({forecastError} / {actualDemand})
+                            </p>
+                            <p className="text-xs font-mono text-purple-600 mt-2">
+                                = {(forecastAccuracy * 100).toFixed(1)}%
+                            </p>
+                        </div>
+
+                        <div className="mt-4 p-3 bg-blue-50 rounded-lg">
+                            <p className="text-sm text-blue-800">
+                                {forecastAccuracy >= 0.95
+                                    ? "🎉 Excellent! Your forecast was highly accurate!"
+                                    : forecastAccuracy >= 0.85
+                                    ? "✅ Good job! Forecast within acceptable range."
+                                    : "⚠️ Forecast needs improvement. Review historical trends."}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Revenue Card */}
+                <div className="bg-white rounded-xl card-shadow p-6 mb-6">
+                    <h3 className="text-lg font-bold text-gray-800 mb-4">
+                        💰 Revenue & Financial Summary
+                    </h3>
+
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                        <div className="p-4 bg-green-50 rounded-lg text-center">
+                            <p className="text-xs text-gray-600 mb-1">Revenue</p>
+                            <p className="text-xl font-bold text-green-700">
+                                ₺{revenue.toLocaleString()}
+                            </p>
+                        </div>
+                        <div className="p-4 bg-red-50 rounded-lg text-center">
+                            <p className="text-xs text-gray-600 mb-1">Strategic Costs</p>
+                            <p className="text-xl font-bold text-red-700">
+                                ₺{strategicCosts.toLocaleString()}
+                            </p>
+                        </div>
+                        <div className="p-4 bg-blue-50 rounded-lg text-center">
+                            <p className="text-xs text-gray-600 mb-1">Net Contribution</p>
+                            <p className="text-xl font-bold text-blue-700">
+                                ₺{(revenue - strategicCosts).toLocaleString()}
+                            </p>
+                        </div>
+                        <div className="p-4 bg-purple-50 rounded-lg text-center border-2 border-purple-300">
+                            <p className="text-xs text-gray-600 mb-1">Units Sold</p>
+                            <p className="text-xl font-bold text-purple-700">
+                                {actualDemand}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Strategic Decisions Impact */}
+                <div className="bg-white rounded-xl card-shadow p-6 mb-6">
+                    <h3 className="text-lg font-bold text-gray-800 mb-4">
+                        💡 Strategic Decisions Impact (Display Only)
+                    </h3>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {Object.entries(strategicDecisions).map(([key, value]) => {
+                            const decision = STRATEGIC_DECISIONS.find(d => d.id === key);
+                            const option = decision.options.find(o => o.value === value);
+
+                            return (
+                                <div key={key} className="p-4 bg-gray-50 rounded-lg border border-gray-200">
+                                    <p className="text-sm font-bold text-gray-800 mb-1">
+                                        {decision.question}
+                                    </p>
+                                    <p className="text-xs text-gray-600 mb-2">
+                                        Selected: <span className="font-semibold">{option.label}</span>
+                                    </p>
+                                    <p className="text-xs text-purple-600 italic">
+                                        {option.effect}
+                                    </p>
+                                </div>
+                            );
+                        })}
+                    </div>
+
+                    <div className="mt-4 p-4 bg-yellow-50 rounded-lg border-l-4 border-yellow-400">
+                        <p className="text-xs text-yellow-800">
+                            <strong>Note:</strong> Strategic decision impacts are shown for demonstration purposes.
+                            In the full simulation, these would affect Production, Logistics, and Purchasing modules.
+                        </p>
+                    </div>
+                </div>
+
+                {/* Accuracy Trend */}
+                {gameState.salesData.forecastHistory.length > 0 && (
+                    <div className="bg-white rounded-xl card-shadow p-6 mb-6">
+                        <h3 className="text-lg font-bold text-gray-800 mb-4">
+                            📈 Forecast Accuracy Trend
+                        </h3>
+                        <div className="space-y-2">
+                            {gameState.salesData.forecastHistory.map((record, index) => (
+                                <div key={index} className="flex items-center gap-3">
+                                    <span className="text-sm font-medium text-gray-600 w-16">
+                                        Turn {record.turn}
+                                    </span>
+                                    <div className="flex-1 bg-gray-200 rounded-full h-8 relative">
+                                        <div
+                                            className={`h-8 rounded-full flex items-center justify-end pr-3 transition-all duration-500 ${
+                                                record.accuracy >= 0.95 ? 'bg-green-500' :
+                                                record.accuracy >= 0.85 ? 'bg-yellow-500' : 'bg-red-500'
+                                            }`}
+                                            style={{ width: `${record.accuracy * 100}%` }}
+                                        >
+                                            <span className="text-white text-sm font-bold">
+                                                {(record.accuracy * 100).toFixed(1)}%
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                {/* Continue Button */}
+                <div className="text-center">
+                    <button
+                        onClick={onContinue}
+                        className="gradient-bg text-white font-bold text-xl px-12 py-4 rounded-full hover:shadow-2xl transform hover:scale-105 transition-all duration-300"
+                    >
+                        {gameState.currentTurn < GAME_CONFIG.totalTurns ? 'Continue' : 'Finish'}
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}
+
 // Final Summary Screen
 function FinalSummary({ gameState, onRestart }) {
     const avgEfficiency = gameState.history.length > 1
@@ -731,9 +2181,10 @@ function FinalSummary({ gameState, onRestart }) {
 
 // Main App Component
 function App() {
-    const [screen, setScreen] = useState('home'); // 'home', 'production', 'results', 'final'
+    const [screen, setScreen] = useState('home'); // 'home', 'production', 'sales', 'sales_results', 'logistics', 'results', 'final'
     const [gameState, setGameState] = useState(initialGameState);
     const [turnResults, setTurnResults] = useState(null);
+    const [salesResults, setSalesResults] = useState(null);
 
     const handleStartTurn = () => {
         setScreen('production');
@@ -853,31 +2304,125 @@ function App() {
         setScreen('home');
     };
 
+    const handleGoToLogistics = () => {
+        setScreen('logistics');
+    };
+
+    const handleGoToSales = () => {
+        setScreen('sales');
+    };
+
+    const handleSalesDecision = (decision) => {
+        const { forecast, forecastMethod, strategicChoices } = decision;
+
+        // Generate actual demand (with randomness)
+        const actualDemand = generateActualDemand(forecast, SALES_CONFIG.demandVariability);
+
+        // Calculate KPIs
+        const forecastError = Math.abs(actualDemand - forecast);
+        const forecastAccuracy = calculateForecastAccuracy(forecast, actualDemand);
+
+        // Calculate revenue
+        const priceMultiplier = getPriceMultiplier(strategicChoices);
+        const unitPrice = SALES_CONFIG.basePrice * priceMultiplier;
+        const revenue = actualDemand * unitPrice;
+
+        // Calculate strategic costs
+        const strategicCosts = getTotalStrategicCost(strategicChoices);
+
+        // Create results object
+        const results = {
+            forecast,
+            forecastMethod,
+            actualDemand,
+            forecastError,
+            forecastAccuracy,
+            revenue,
+            strategicDecisions: strategicChoices,
+            strategicCosts
+        };
+
+        // Update game state
+        const updatedSalesData = {
+            ...gameState.salesData,
+            forecastHistory: [
+                ...gameState.salesData.forecastHistory,
+                {
+                    turn: gameState.currentTurn,
+                    forecast,
+                    actualDemand,
+                    accuracy: forecastAccuracy,
+                    revenue
+                }
+            ],
+            demandHistory: [
+                ...gameState.salesData.demandHistory,
+                { turn: gameState.currentTurn, demand: actualDemand }
+            ].slice(-3), // Keep only last 3 for next forecast
+            currentForecast: forecast,
+            actualDemand,
+            forecastAccuracy,
+            strategicDecisions: strategicChoices,
+            revenue,
+            totalRevenue: gameState.salesData.totalRevenue + revenue
+        };
+
+        setGameState({
+            ...gameState,
+            salesData: updatedSalesData,
+            systemRequirement: actualDemand // Update production target
+        });
+
+        setSalesResults(results);
+        setScreen('sales_results');
+    };
+
     return (
         <div>
             {screen === 'home' && (
-                <HomeScreen 
+                <HomeScreen
                     onStartTurn={handleStartTurn}
                     currentTurn={gameState.currentTurn}
                     totalTurns={GAME_CONFIG.totalTurns}
+                    onGoToLogistics={handleGoToLogistics}
+                    onGoToSales={handleGoToSales}
+                />
+            )}
+            {screen === 'sales' && (
+                <SalesScreen
+                    gameState={gameState}
+                    onSubmitDecision={handleSalesDecision}
+                    onBackToHome={handleBackToHome}
+                />
+            )}
+            {screen === 'sales_results' && (
+                <SalesResultsScreen
+                    gameState={gameState}
+                    turnResults={salesResults}
+                    onContinue={handleBackToHome}
                 />
             )}
             {screen === 'production' && (
-                <ProductionScreen 
+                <ProductionScreen
                     gameState={gameState}
                     onSubmitDecision={handleSubmitDecision}
                     onBackToHome={handleBackToHome}
                 />
             )}
+            {screen === 'logistics' && (
+                <LogisticsScreen
+                    onBackToHome={handleBackToHome}
+                />
+            )}
             {screen === 'results' && (
-                <ResultsScreen 
+                <ResultsScreen
                     gameState={gameState}
                     turnResults={turnResults}
                     onContinue={handleContinue}
                 />
             )}
             {screen === 'final' && (
-                <FinalSummary 
+                <FinalSummary
                     gameState={gameState}
                     onRestart={handleRestart}
                 />
