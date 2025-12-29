@@ -27,6 +27,121 @@ const LOGISTICS_CUSTOMERS = [
     { id: 'M005', name: 'M005', demand: 500, x: 85, y: 20 },
 ];
 
+// Sales Configuration
+const SALES_CONFIG = {
+    initialDemandHistory: [
+        { turn: -2, demand: 1500 },
+        { turn: -1, demand: 1650 },
+        { turn: 0, demand: 1800 }
+    ],
+    demandVariability: 0.15,  // ±15% randomness
+    smoothingAlpha: 0.3,      // For exponential smoothing
+    basePrice: 25,            // Base selling price per unit
+    marketGrowthRate: 0.05    // 5% market growth per turn
+};
+
+// Strategic Decision Options
+const STRATEGIC_DECISIONS = [
+    {
+        id: 'marketing',
+        question: 'Marketing Investment Strategy',
+        description: 'Invest in marketing to boost demand',
+        options: [
+            {
+                value: 'none',
+                label: 'No Investment (₺0)',
+                effect: 'No change to demand',
+                demandImpact: 0,
+                cost: 0
+            },
+            {
+                value: 'basic',
+                label: 'Basic Campaign (₺5,000)',
+                effect: '+5% demand boost',
+                demandImpact: 0.05,
+                cost: 5000
+            },
+            {
+                value: 'premium',
+                label: 'Premium Campaign (₺15,000)',
+                effect: '+12% demand boost',
+                demandImpact: 0.12,
+                cost: 15000
+            }
+        ]
+    },
+    {
+        id: 'pricing',
+        question: 'Pricing Strategy',
+        description: 'Adjust product pricing to optimize revenue',
+        options: [
+            {
+                value: 'discount',
+                label: 'Discount Pricing (-10%)',
+                effect: '+8% demand, -10% revenue per unit',
+                demandImpact: 0.08,
+                priceMultiplier: 0.9
+            },
+            {
+                value: 'standard',
+                label: 'Standard Pricing',
+                effect: 'No change',
+                demandImpact: 0,
+                priceMultiplier: 1.0
+            },
+            {
+                value: 'premium',
+                label: 'Premium Pricing (+15%)',
+                effect: '-5% demand, +15% revenue per unit',
+                demandImpact: -0.05,
+                priceMultiplier: 1.15
+            }
+        ]
+    },
+    {
+        id: 'logistics_support',
+        question: 'Logistics Performance Incentive',
+        description: 'Pay drivers extra for faster delivery',
+        options: [
+            {
+                value: 'none',
+                label: 'No Incentive',
+                effect: 'No change to logistics efficiency',
+                logisticsImpact: 0,
+                cost: 0
+            },
+            {
+                value: 'bonus',
+                label: 'Performance Bonus (+₺3,000)',
+                effect: '+10% logistics efficiency (display only)',
+                logisticsImpact: 0.10,
+                cost: 3000
+            }
+        ]
+    },
+    {
+        id: 'quality_investment',
+        question: 'Quality Control Investment',
+        description: 'Invest in quality to reduce production scrap',
+        options: [
+            {
+                value: 'none',
+                label: 'No Investment',
+                effect: 'Normal scrap rate',
+                scrapReduction: 0,
+                cost: 0
+            },
+            {
+                value: 'basic',
+                label: 'Quality Audit (₺2,000)',
+                effect: '-2% production scrap (display only)',
+                scrapReduction: 0.02,
+                cost: 2000
+            }
+        ]
+    }
+];
+
 // Initial Game State
 const initialGameState = {
     currentTurn: 1,
@@ -41,7 +156,22 @@ const initialGameState = {
         { turn: 0, efficiency: 0.85, actualProduction: 850, scrap: 0 }
     ],
     totalCost: 0,
-    cumulativeEfficiency: 0
+    cumulativeEfficiency: 0,
+    salesData: {
+        demandHistory: SALES_CONFIG.initialDemandHistory,
+        forecastHistory: [],
+        currentForecast: null,
+        actualDemand: null,
+        forecastAccuracy: null,
+        strategicDecisions: {
+            marketing: 'none',
+            pricing: 'standard',
+            logistics_support: 'none',
+            quality_investment: 'none'
+        },
+        revenue: 0,
+        totalRevenue: 0
+    }
 };
 
 // Crisis scenarios
@@ -72,8 +202,69 @@ const CRISIS_SCENARIOS = [
     }
 ];
 
+// Helper Functions for Sales Forecasting
+
+// Calculate Moving Average forecast
+function calculateMovingAverage(demandHistory) {
+    const recentDemands = demandHistory.slice(-3).map(d => d.demand);
+    const sum = recentDemands.reduce((a, b) => a + b, 0);
+    return Math.round(sum / recentDemands.length);
+}
+
+// Calculate Exponential Smoothing forecast
+function calculateExponentialSmoothing(demandHistory, alpha = 0.3) {
+    if (demandHistory.length < 2) return demandHistory[0].demand;
+
+    let forecast = demandHistory[0].demand;
+    for (let i = 1; i < demandHistory.length; i++) {
+        forecast = alpha * demandHistory[i].demand + (1 - alpha) * forecast;
+    }
+    return Math.round(forecast);
+}
+
+// Generate actual demand with randomness
+function generateActualDemand(forecast, variability = 0.15) {
+    const randomFactor = 1 + (Math.random() * 2 - 1) * variability; // ±15%
+    return Math.round(forecast * randomFactor);
+}
+
+// Calculate forecast accuracy KPI
+function calculateForecastAccuracy(forecast, actualDemand) {
+    const error = Math.abs(actualDemand - forecast);
+    const accuracy = 1 - (error / actualDemand);
+    return Math.max(0, accuracy); // Ensure non-negative
+}
+
+// Get total strategic decision cost
+function getTotalStrategicCost(strategicChoices) {
+    let total = 0;
+    Object.entries(strategicChoices).forEach(([key, value]) => {
+        const decision = STRATEGIC_DECISIONS.find(d => d.id === key);
+        if (!decision) return;
+
+        const option = decision.options.find(o => o.value === value);
+        if (!option) return;
+
+        total += option.cost || 0;
+    });
+    return total;
+}
+
+// Get price multiplier from pricing strategy
+function getPriceMultiplier(strategicChoices) {
+    const pricingDecision = STRATEGIC_DECISIONS.find(d => d.id === 'pricing');
+    if (!pricingDecision) return 1.0;
+
+    const selectedOption = pricingDecision.options.find(
+        o => o.value === strategicChoices.pricing
+    );
+    if (!selectedOption) return 1.0;
+
+    return selectedOption.priceMultiplier || 1.0;
+}
+
 // Home Screen Component
-function HomeScreen({ onStartTurn, currentTurn, totalTurns, onGoToLogistics }) {
+function HomeScreen({ onStartTurn, currentTurn, totalTurns, onGoToLogistics, onGoToSales }) {
     return (
         <div className="min-h-screen gradient-bg flex items-center justify-center p-6">
             <div className="bg-white rounded-3xl card-shadow p-12 max-w-2xl w-full">
@@ -83,17 +274,17 @@ function HomeScreen({ onStartTurn, currentTurn, totalTurns, onGoToLogistics }) {
 
                     <div className="bg-purple-50 rounded-2xl p-8 mb-8">
                         <p className="text-lg text-gray-700 mb-4">
-                            As the <span className="font-bold text-purple-600">Production Manager</span>, your tasks are:
+                            Explore the <span className="font-bold text-purple-600">Supply Chain Modules</span>:
                         </p>
                         <ul className="text-left text-gray-700 space-y-2 mb-6">
-                            <li>✅ Efficiently utilize production capacity</li>
-                            <li>✅ Calculate material requirements</li>
-                            <li>✅ Optimize production plans</li>
-                            <li>✅ Minimize scrap and waste</li>
+                            <li>📊 <strong>Sales:</strong> Forecast demand and make strategic decisions</li>
+                            <li>🏭 <strong>Production:</strong> Optimize production planning (MRP)</li>
+                            <li>🚚 <strong>Logistics:</strong> Design efficient delivery routes (VRP)</li>
+                            <li>💰 <strong>Purchasing:</strong> Manual role (friend's responsibility)</li>
                         </ul>
                         <p className="text-sm text-gray-600 italic border-l-4 border-purple-400 pl-4">
-                            NOTE: Your decisions do not directly affect other roles.
-                            Your success depends entirely on the Efficiency Index KPI.
+                            NOTE: Each module operates independently.
+                            Your decisions in each role affect only that role's KPIs.
                         </p>
                     </div>
 
@@ -111,12 +302,19 @@ function HomeScreen({ onStartTurn, currentTurn, totalTurns, onGoToLogistics }) {
 
                     <div className="space-y-4">
                         <button
+                            onClick={onGoToSales}
+                            className="w-full bg-green-600 text-white font-bold text-xl px-12 py-4 rounded-full hover:bg-green-700 hover:shadow-2xl transform hover:scale-105 transition-all duration-300"
+                        >
+                            📊 Go to Sales Forecasting Module
+                        </button>
+
+                        <button
                             onClick={onStartTurn}
                             className="w-full gradient-bg text-white font-bold text-xl px-12 py-4 rounded-full hover:shadow-2xl transform hover:scale-105 transition-all duration-300"
                         >
-                            {currentTurn === 1 ? 'Start Production Simulation' : 'Next Turn'}
+                            🏭 {currentTurn === 1 ? 'Go to Production Module' : 'Go to Production Module'}
                         </button>
-                        
+
                         <button
                             onClick={onGoToLogistics}
                             className="w-full bg-blue-600 text-white font-bold text-xl px-12 py-4 rounded-full hover:bg-blue-700 hover:shadow-2xl transform hover:scale-105 transition-all duration-300"
@@ -722,6 +920,416 @@ function LogisticsScreen({ onBackToHome }) {
     );
 }
 
+// Sales Forecasting Screen
+function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
+    const [forecastValue, setForecastValue] = useState('');
+    const [forecastMethod, setForecastMethod] = useState('moving_average');
+    const [strategicChoices, setStrategicChoices] = useState({
+        marketing: 'none',
+        pricing: 'standard',
+        logistics_support: 'none',
+        quality_investment: 'none'
+    });
+    const [showMethodDetails, setShowMethodDetails] = useState(false);
+
+    // Safety check: ensure salesData exists with all required properties
+    const salesData = (gameState && gameState.salesData) || {
+        demandHistory: SALES_CONFIG.initialDemandHistory,
+        forecastHistory: [],
+        strategicDecisions: {
+            marketing: 'none',
+            pricing: 'standard',
+            logistics_support: 'none',
+            quality_investment: 'none'
+        }
+    };
+
+    // Calculate suggested forecast based on method
+    const suggestedForecast = forecastMethod === 'moving_average'
+        ? calculateMovingAverage(salesData.demandHistory)
+        : calculateExponentialSmoothing(salesData.demandHistory, SALES_CONFIG.smoothingAlpha);
+
+    // Calculate total strategic cost
+    const totalStrategicCost = getTotalStrategicCost(strategicChoices);
+
+    // Get price multiplier
+    const priceMultiplier = getPriceMultiplier(strategicChoices);
+
+    // Calculate potential revenue
+    const potentialRevenue = forecastValue
+        ? parseInt(forecastValue) * SALES_CONFIG.basePrice * priceMultiplier
+        : 0;
+
+    const handleSubmit = () => {
+        if (forecastValue && parseInt(forecastValue) > 0) {
+            onSubmitDecision({
+                forecast: parseInt(forecastValue),
+                forecastMethod,
+                strategicChoices
+            });
+        }
+    };
+
+    return (
+        <div className="min-h-screen bg-gray-50 p-6">
+            {/* Header */}
+            <div className="max-w-7xl mx-auto mb-6">
+                <div className="bg-white rounded-xl card-shadow p-6 flex justify-between items-center">
+                    <div>
+                        <h1 className="text-3xl font-bold text-gray-800">📊 Sales Forecasting</h1>
+                        <p className="text-gray-600 mt-1">Turn {gameState.currentTurn} / {GAME_CONFIG.totalTurns}</p>
+                    </div>
+                    <button
+                        onClick={onBackToHome}
+                        className="bg-gray-200 text-gray-700 px-6 py-2 rounded-lg hover:bg-gray-300 transition-colors"
+                    >
+                        ← Home
+                    </button>
+                </div>
+            </div>
+
+            <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-6">
+                {/* Left Column - Historical Data & Market Info */}
+                <div className="space-y-6">
+                    {/* Historical Demand Data */}
+                    <div className="bg-white rounded-xl card-shadow p-6">
+                        <h3 className="text-lg font-bold text-gray-800 mb-4">
+                            📊 Historical Demand Data
+                        </h3>
+                        <div className="space-y-3">
+                            {salesData.demandHistory.map((record, index) => (
+                                <div key={index} className="p-3 bg-blue-50 rounded-lg">
+                                    <div className="flex justify-between">
+                                        <span className="text-gray-600">Turn {record.turn}:</span>
+                                        <span className="font-bold text-blue-700">
+                                            {record.demand} units
+                                        </span>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                        <p className="text-xs text-gray-500 mt-3 italic">
+                            Use this historical data to forecast Turn {gameState.currentTurn} demand
+                        </p>
+                    </div>
+
+                    {/* Market Information */}
+                    <div className="bg-white rounded-xl card-shadow p-6">
+                        <h3 className="text-lg font-bold text-gray-800 mb-4">
+                            📈 Market Information
+                        </h3>
+                        <div className="space-y-2 text-sm">
+                            <div className="flex justify-between p-2 bg-gray-50 rounded">
+                                <span className="text-gray-600">Market Growth Rate:</span>
+                                <span className="font-bold text-green-600">+5% per turn</span>
+                            </div>
+                            <div className="flex justify-between p-2 bg-gray-50 rounded">
+                                <span className="text-gray-600">Base Price:</span>
+                                <span className="font-bold">₺{SALES_CONFIG.basePrice}</span>
+                            </div>
+                            <div className="flex justify-between p-2 bg-gray-50 rounded">
+                                <span className="text-gray-600">Demand Volatility:</span>
+                                <span className="font-bold text-yellow-600">±15%</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Middle Column - Demand Trend & Strategic Decisions */}
+                <div className="space-y-6">
+                    {/* Demand Trend Visualization */}
+                    <div className="bg-white rounded-xl card-shadow p-6">
+                        <h3 className="text-lg font-bold text-gray-800 mb-4">
+                            📈 Demand Trend
+                        </h3>
+
+                        <div className="flex items-end justify-around h-48 bg-gray-50 rounded-lg p-4">
+                            {salesData.demandHistory.map((record, index) => {
+                                const forecastNum = parseInt(forecastValue) || 0;
+                                const allValues = [...salesData.demandHistory.map(r => r.demand), forecastNum].filter(v => v > 0);
+                                const minDemand = Math.min(...allValues);
+                                const maxDemand = Math.max(...allValues);
+
+                                // Use fixed pixel heights for better visibility (100-160px range)
+                                const range = maxDemand - minDemand;
+                                const heightPx = range > 0
+                                    ? 100 + ((record.demand - minDemand) / range) * 60
+                                    : 130;
+
+                                return (
+                                    <div className="flex flex-col items-center" key={index}>
+                                        <div className="text-xs font-bold text-gray-700 mb-1">
+                                            {record.demand}
+                                        </div>
+                                        <div
+                                            className="w-16 bg-gradient-to-t from-blue-500 to-blue-300 rounded-t transition-all duration-300"
+                                            style={{ height: `${heightPx}px` }}
+                                        ></div>
+                                        <div className="text-xs text-gray-500 mt-2">
+                                            T{record.turn}
+                                        </div>
+                                    </div>
+                                );
+                            })}
+
+                            {/* Forecast prediction bar */}
+                            {forecastValue && parseInt(forecastValue) > 0 && (
+                                <div className="flex flex-col items-center">
+                                    <div className="text-xs font-bold text-purple-700 mb-1">
+                                        {forecastValue}
+                                    </div>
+                                    <div
+                                        className="w-16 bg-gradient-to-t from-purple-500 to-purple-300 rounded-t border-2 border-dashed border-purple-600 transition-all duration-300"
+                                        style={{
+                                            height: `${(() => {
+                                                const forecastNum = parseInt(forecastValue);
+                                                const allValues = [...salesData.demandHistory.map(r => r.demand), forecastNum].filter(v => v > 0);
+                                                const minDemand = Math.min(...allValues);
+                                                const maxDemand = Math.max(...allValues);
+                                                const range = maxDemand - minDemand;
+
+                                                return range > 0
+                                                    ? 100 + ((forecastNum - minDemand) / range) * 60
+                                                    : 130;
+                                            })()}px`
+                                        }}
+                                    ></div>
+                                    <div className="text-xs text-purple-600 mt-2 font-bold">
+                                        Forecast
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Strategic Decisions */}
+                    <div className="bg-white rounded-xl card-shadow p-6">
+                        <h3 className="text-lg font-bold text-gray-800 mb-4">
+                            💡 Strategic Decisions
+                        </h3>
+                        <p className="text-xs text-gray-500 mb-2">
+                            Make strategic choices that could impact other departments
+                        </p>
+                        <p className="text-xs text-purple-600 font-semibold mb-4 italic">
+                            (Display only - for demo purposes)
+                        </p>
+
+                        <div className="space-y-4">
+                            {STRATEGIC_DECISIONS.map((decision) => (
+                                <div key={decision.id} className="border border-gray-200 rounded-lg p-3">
+                                    <h4 className="font-bold text-gray-800 mb-1 text-sm">
+                                        {decision.question}
+                                    </h4>
+                                    <p className="text-xs text-gray-500 mb-2">
+                                        {decision.description}
+                                    </p>
+
+                                    <div className="space-y-2">
+                                        {decision.options.map((option) => (
+                                            <button
+                                                key={option.value}
+                                                onClick={() => setStrategicChoices({
+                                                    ...strategicChoices,
+                                                    [decision.id]: option.value
+                                                })}
+                                                className={`w-full p-2 rounded-lg border-2 transition-all text-left ${
+                                                    strategicChoices[decision.id] === option.value
+                                                        ? 'border-purple-500 bg-purple-50'
+                                                        : 'border-gray-200 hover:border-purple-300'
+                                                }`}
+                                            >
+                                                <div className="flex justify-between items-start">
+                                                    <div>
+                                                        <p className="font-semibold text-xs text-gray-800">
+                                                            {option.label}
+                                                        </p>
+                                                        <p className="text-[10px] text-gray-600 mt-1">
+                                                            {option.effect}
+                                                        </p>
+                                                    </div>
+                                                    {option.cost > 0 && (
+                                                        <span className="text-xs font-bold text-red-600">
+                                                            ₺{option.cost.toLocaleString()}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+
+                {/* Right Column - Forecast Method, Input & Summary */}
+                <div className="space-y-6">
+                    {/* Forecast Method Selection */}
+                    <div className="bg-white rounded-xl card-shadow p-6">
+                        <div className="flex justify-between items-center mb-4">
+                            <h3 className="text-lg font-bold text-gray-800">
+                                🧮 Forecast Method
+                            </h3>
+                            <button
+                                onClick={() => setShowMethodDetails(!showMethodDetails)}
+                                className="text-purple-600 text-sm font-medium hover:underline"
+                            >
+                                {showMethodDetails ? 'Hide' : 'Show'} Formula
+                            </button>
+                        </div>
+
+                        <div className="space-y-3">
+                            <button
+                                onClick={() => setForecastMethod('moving_average')}
+                                className={`w-full p-4 rounded-lg border-2 transition-all ${
+                                    forecastMethod === 'moving_average'
+                                        ? 'border-purple-500 bg-purple-50'
+                                        : 'border-gray-200 hover:border-purple-300'
+                                }`}
+                            >
+                                <p className="font-bold text-gray-800">Moving Average</p>
+                                <p className="text-xs text-gray-600 mt-1">
+                                    Average of last 3 turns
+                                </p>
+                            </button>
+
+                            <button
+                                onClick={() => setForecastMethod('exponential_smoothing')}
+                                className={`w-full p-4 rounded-lg border-2 transition-all ${
+                                    forecastMethod === 'exponential_smoothing'
+                                        ? 'border-purple-500 bg-purple-50'
+                                        : 'border-gray-200 hover:border-purple-300'
+                                }`}
+                            >
+                                <p className="font-bold text-gray-800">Exponential Smoothing</p>
+                                <p className="text-xs text-gray-600 mt-1">
+                                    Weighted recent data (α=0.3)
+                                </p>
+                            </button>
+                        </div>
+
+                        {showMethodDetails && (
+                            <div className="mt-4 p-4 bg-gray-50 rounded-lg border border-gray-200">
+                                {forecastMethod === 'moving_average' ? (
+                                    <div>
+                                        <p className="text-sm font-mono text-gray-700 mb-2">
+                                            F_t = (D_t-1 + D_t-2 + D_t-3) / 3
+                                        </p>
+                                        {salesData.demandHistory.length >= 3 && (
+                                            <p className="text-xs font-mono text-gray-600">
+                                                = ({salesData.demandHistory[2].demand} + {salesData.demandHistory[1].demand} + {salesData.demandHistory[0].demand}) / 3
+                                            </p>
+                                        )}
+                                        <p className="text-xs font-mono text-purple-600 mt-2 font-bold">
+                                            Suggested: {suggestedForecast}
+                                        </p>
+                                    </div>
+                                ) : (
+                                    <div>
+                                        <p className="text-sm font-mono text-gray-700 mb-2">
+                                            F_t = α × D_t-1 + (1-α) × F_t-1
+                                        </p>
+                                        <p className="text-xs text-gray-600">
+                                            α = {SALES_CONFIG.smoothingAlpha} (smoothing factor)
+                                        </p>
+                                        <p className="text-xs font-mono text-purple-600 mt-2 font-bold">
+                                            Suggested: {suggestedForecast}
+                                        </p>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Forecast Input */}
+                    <div className="bg-white rounded-xl card-shadow p-6">
+                        <h3 className="text-lg font-bold text-gray-800 mb-4">
+                            📝 Your Forecast
+                        </h3>
+
+                        <label className="block text-gray-700 font-medium mb-2">
+                            Demand Forecast for Turn {gameState.currentTurn}
+                        </label>
+                        <input
+                            type="number"
+                            value={forecastValue}
+                            onChange={(e) => setForecastValue(e.target.value)}
+                            className="w-full border-2 border-gray-300 rounded-lg px-4 py-3 text-lg focus:border-purple-500 focus:outline-none"
+                            placeholder="Enter demand forecast"
+                            min="0"
+                        />
+                        <p className="text-xs text-gray-500 mt-1">
+                            Suggested: {suggestedForecast} units (range: {Math.floor(suggestedForecast * 0.85)} - {Math.ceil(suggestedForecast * 1.15)})
+                        </p>
+
+                        {forecastValue && parseInt(forecastValue) > 0 && (
+                            <div className="mt-4 p-4 bg-blue-50 rounded-lg">
+                                <p className="text-sm text-gray-600 mb-1">Potential Revenue:</p>
+                                <p className="text-2xl font-bold text-blue-600">
+                                    ₺{potentialRevenue.toLocaleString()}
+                                </p>
+                                <p className="text-xs text-gray-500 mt-1">
+                                    ({forecastValue} units × ₺{(SALES_CONFIG.basePrice * priceMultiplier).toFixed(2)})
+                                </p>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Strategic Decisions Summary */}
+                    <div className="bg-white rounded-xl card-shadow p-6">
+                        <h3 className="text-lg font-bold text-gray-800 mb-4">
+                            💰 Decision Cost Summary
+                        </h3>
+
+                        <div className="space-y-2 text-sm">
+                            {Object.entries(strategicChoices).map(([key, value]) => {
+                                const decision = STRATEGIC_DECISIONS.find(d => d.id === key);
+                                if (!decision) return null;
+
+                                const option = decision.options.find(o => o.value === value);
+                                if (!option || !option.cost || option.cost === 0) return null;
+
+                                return (
+                                    <div key={key} className="flex justify-between p-2 bg-gray-50 rounded">
+                                        <span className="text-gray-600 text-xs">{decision.question}:</span>
+                                        <span className="font-bold text-red-600 text-xs">
+                                            ₺{(option.cost || 0).toLocaleString()}
+                                        </span>
+                                    </div>
+                                );
+                            })}
+                        </div>
+
+                        <div className="mt-4 pt-4 border-t border-gray-200">
+                            <div className="flex justify-between">
+                                <span className="font-bold text-gray-800">Total Investment:</span>
+                                <span className="text-xl font-bold text-purple-600">
+                                    ₺{(totalStrategicCost || 0).toLocaleString()}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Submit Button */}
+                    <button
+                        onClick={handleSubmit}
+                        disabled={!forecastValue || parseInt(forecastValue) <= 0}
+                        className={`w-full py-4 rounded-xl font-bold text-lg transition-all ${
+                            forecastValue && parseInt(forecastValue) > 0
+                                ? 'gradient-bg text-white hover:shadow-2xl transform hover:scale-105'
+                                : 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                        }`}
+                    >
+                        {forecastValue && parseInt(forecastValue) > 0
+                            ? 'Submit Forecast and Continue'
+                            : 'Enter forecast to continue'}
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}
+
 // Production MRP Screen
 function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
     const [mpsQuantity, setMpsQuantity] = useState('');
@@ -1247,6 +1855,232 @@ function ResultsScreen({ gameState, turnResults, onContinue }) {
     );
 }
 
+// Sales Results Screen
+function SalesResultsScreen({ gameState, turnResults, onContinue }) {
+    const {
+        forecast,
+        forecastMethod,
+        actualDemand,
+        forecastError,
+        forecastAccuracy,
+        revenue,
+        strategicDecisions,
+        strategicCosts
+    } = turnResults;
+
+    return (
+        <div className="min-h-screen bg-gray-50 p-6">
+            <div className="max-w-5xl mx-auto">
+                {/* Header */}
+                <div className="bg-white rounded-xl card-shadow p-6 mb-6">
+                    <h1 className="text-3xl font-bold text-gray-800 text-center">
+                        Turn {gameState.currentTurn} - Sales Results
+                    </h1>
+                </div>
+
+                {/* Forecast vs Actual */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                    <div className="bg-white rounded-xl card-shadow p-6">
+                        <h3 className="text-lg font-bold text-gray-800 mb-4">
+                            📊 Demand Forecast vs Actual
+                        </h3>
+
+                        <div className="space-y-4">
+                            <div className="p-4 bg-blue-50 rounded-lg">
+                                <p className="text-sm text-gray-600 mb-1">Your Forecast:</p>
+                                <p className="text-3xl font-bold text-blue-600">{forecast}</p>
+                            </div>
+
+                            <div className="p-4 bg-green-50 rounded-lg">
+                                <p className="text-sm text-gray-600 mb-1">Actual Demand:</p>
+                                <p className="text-3xl font-bold text-green-600">{actualDemand}</p>
+                            </div>
+
+                            <div className={`p-4 rounded-lg ${
+                                forecastError <= forecast * 0.05 ? 'bg-green-50' :
+                                forecastError <= forecast * 0.10 ? 'bg-yellow-50' : 'bg-red-50'
+                            }`}>
+                                <p className="text-sm text-gray-600 mb-1">Forecast Error:</p>
+                                <p className={`text-3xl font-bold ${
+                                    forecastError <= forecast * 0.05 ? 'text-green-600' :
+                                    forecastError <= forecast * 0.10 ? 'text-yellow-600' : 'text-red-600'
+                                }`}>
+                                    {forecastError} units
+                                </p>
+                                <p className="text-xs text-gray-500 mt-1">
+                                    ({((forecastError / actualDemand) * 100).toFixed(1)}% deviation)
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* KPI Card */}
+                    <div className="bg-white rounded-xl card-shadow p-6">
+                        <h3 className="text-lg font-bold text-gray-800 mb-4">
+                            🎯 Forecast Accuracy KPI
+                        </h3>
+
+                        <div className="mb-6">
+                            <div className="flex justify-between mb-2">
+                                <span className="text-gray-600">Accuracy Score:</span>
+                                <span className="font-bold text-2xl text-purple-600">
+                                    {(forecastAccuracy * 100).toFixed(1)}%
+                                </span>
+                            </div>
+                            <div className="w-full bg-gray-200 rounded-full h-6">
+                                <div
+                                    className={`h-6 rounded-full flex items-center justify-center text-sm text-white font-bold transition-all duration-500 ${
+                                        forecastAccuracy >= 0.95 ? 'bg-green-500' :
+                                        forecastAccuracy >= 0.85 ? 'bg-yellow-500' : 'bg-red-500'
+                                    }`}
+                                    style={{ width: `${forecastAccuracy * 100}%` }}
+                                >
+                                    {(forecastAccuracy * 100).toFixed(1)}%
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="bg-purple-50 rounded-lg p-4 border-2 border-purple-200">
+                            <p className="text-sm text-gray-700 mb-2">
+                                <strong>Formula:</strong>
+                            </p>
+                            <p className="text-xs font-mono text-gray-600">
+                                Accuracy = 1 - (|D_t - F_t| / D_t)
+                            </p>
+                            <p className="text-xs font-mono text-gray-600 mt-1">
+                                = 1 - ({forecastError} / {actualDemand})
+                            </p>
+                            <p className="text-xs font-mono text-purple-600 mt-2">
+                                = {(forecastAccuracy * 100).toFixed(1)}%
+                            </p>
+                        </div>
+
+                        <div className="mt-4 p-3 bg-blue-50 rounded-lg">
+                            <p className="text-sm text-blue-800">
+                                {forecastAccuracy >= 0.95
+                                    ? "🎉 Excellent! Your forecast was highly accurate!"
+                                    : forecastAccuracy >= 0.85
+                                    ? "✅ Good job! Forecast within acceptable range."
+                                    : "⚠️ Forecast needs improvement. Review historical trends."}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Revenue Card */}
+                <div className="bg-white rounded-xl card-shadow p-6 mb-6">
+                    <h3 className="text-lg font-bold text-gray-800 mb-4">
+                        💰 Revenue & Financial Summary
+                    </h3>
+
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                        <div className="p-4 bg-green-50 rounded-lg text-center">
+                            <p className="text-xs text-gray-600 mb-1">Revenue</p>
+                            <p className="text-xl font-bold text-green-700">
+                                ₺{revenue.toLocaleString()}
+                            </p>
+                        </div>
+                        <div className="p-4 bg-red-50 rounded-lg text-center">
+                            <p className="text-xs text-gray-600 mb-1">Strategic Costs</p>
+                            <p className="text-xl font-bold text-red-700">
+                                ₺{strategicCosts.toLocaleString()}
+                            </p>
+                        </div>
+                        <div className="p-4 bg-blue-50 rounded-lg text-center">
+                            <p className="text-xs text-gray-600 mb-1">Net Contribution</p>
+                            <p className="text-xl font-bold text-blue-700">
+                                ₺{(revenue - strategicCosts).toLocaleString()}
+                            </p>
+                        </div>
+                        <div className="p-4 bg-purple-50 rounded-lg text-center border-2 border-purple-300">
+                            <p className="text-xs text-gray-600 mb-1">Units Sold</p>
+                            <p className="text-xl font-bold text-purple-700">
+                                {actualDemand}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Strategic Decisions Impact */}
+                <div className="bg-white rounded-xl card-shadow p-6 mb-6">
+                    <h3 className="text-lg font-bold text-gray-800 mb-4">
+                        💡 Strategic Decisions Impact (Display Only)
+                    </h3>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {Object.entries(strategicDecisions).map(([key, value]) => {
+                            const decision = STRATEGIC_DECISIONS.find(d => d.id === key);
+                            const option = decision.options.find(o => o.value === value);
+
+                            return (
+                                <div key={key} className="p-4 bg-gray-50 rounded-lg border border-gray-200">
+                                    <p className="text-sm font-bold text-gray-800 mb-1">
+                                        {decision.question}
+                                    </p>
+                                    <p className="text-xs text-gray-600 mb-2">
+                                        Selected: <span className="font-semibold">{option.label}</span>
+                                    </p>
+                                    <p className="text-xs text-purple-600 italic">
+                                        {option.effect}
+                                    </p>
+                                </div>
+                            );
+                        })}
+                    </div>
+
+                    <div className="mt-4 p-4 bg-yellow-50 rounded-lg border-l-4 border-yellow-400">
+                        <p className="text-xs text-yellow-800">
+                            <strong>Note:</strong> Strategic decision impacts are shown for demonstration purposes.
+                            In the full simulation, these would affect Production, Logistics, and Purchasing modules.
+                        </p>
+                    </div>
+                </div>
+
+                {/* Accuracy Trend */}
+                {gameState.salesData.forecastHistory.length > 0 && (
+                    <div className="bg-white rounded-xl card-shadow p-6 mb-6">
+                        <h3 className="text-lg font-bold text-gray-800 mb-4">
+                            📈 Forecast Accuracy Trend
+                        </h3>
+                        <div className="space-y-2">
+                            {gameState.salesData.forecastHistory.map((record, index) => (
+                                <div key={index} className="flex items-center gap-3">
+                                    <span className="text-sm font-medium text-gray-600 w-16">
+                                        Turn {record.turn}
+                                    </span>
+                                    <div className="flex-1 bg-gray-200 rounded-full h-8 relative">
+                                        <div
+                                            className={`h-8 rounded-full flex items-center justify-end pr-3 transition-all duration-500 ${
+                                                record.accuracy >= 0.95 ? 'bg-green-500' :
+                                                record.accuracy >= 0.85 ? 'bg-yellow-500' : 'bg-red-500'
+                                            }`}
+                                            style={{ width: `${record.accuracy * 100}%` }}
+                                        >
+                                            <span className="text-white text-sm font-bold">
+                                                {(record.accuracy * 100).toFixed(1)}%
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                {/* Continue Button */}
+                <div className="text-center">
+                    <button
+                        onClick={onContinue}
+                        className="gradient-bg text-white font-bold text-xl px-12 py-4 rounded-full hover:shadow-2xl transform hover:scale-105 transition-all duration-300"
+                    >
+                        {gameState.currentTurn < GAME_CONFIG.totalTurns ? 'Continue' : 'Finish'}
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}
+
 // Final Summary Screen
 function FinalSummary({ gameState, onRestart }) {
     const avgEfficiency = gameState.history.length > 1
@@ -1347,9 +2181,10 @@ function FinalSummary({ gameState, onRestart }) {
 
 // Main App Component
 function App() {
-    const [screen, setScreen] = useState('home'); // 'home', 'production', 'results', 'final'
+    const [screen, setScreen] = useState('home'); // 'home', 'production', 'sales', 'sales_results', 'logistics', 'results', 'final'
     const [gameState, setGameState] = useState(initialGameState);
     const [turnResults, setTurnResults] = useState(null);
+    const [salesResults, setSalesResults] = useState(null);
 
     const handleStartTurn = () => {
         setScreen('production');
@@ -1473,37 +2308,121 @@ function App() {
         setScreen('logistics');
     };
 
+    const handleGoToSales = () => {
+        setScreen('sales');
+    };
+
+    const handleSalesDecision = (decision) => {
+        const { forecast, forecastMethod, strategicChoices } = decision;
+
+        // Generate actual demand (with randomness)
+        const actualDemand = generateActualDemand(forecast, SALES_CONFIG.demandVariability);
+
+        // Calculate KPIs
+        const forecastError = Math.abs(actualDemand - forecast);
+        const forecastAccuracy = calculateForecastAccuracy(forecast, actualDemand);
+
+        // Calculate revenue
+        const priceMultiplier = getPriceMultiplier(strategicChoices);
+        const unitPrice = SALES_CONFIG.basePrice * priceMultiplier;
+        const revenue = actualDemand * unitPrice;
+
+        // Calculate strategic costs
+        const strategicCosts = getTotalStrategicCost(strategicChoices);
+
+        // Create results object
+        const results = {
+            forecast,
+            forecastMethod,
+            actualDemand,
+            forecastError,
+            forecastAccuracy,
+            revenue,
+            strategicDecisions: strategicChoices,
+            strategicCosts
+        };
+
+        // Update game state
+        const updatedSalesData = {
+            ...gameState.salesData,
+            forecastHistory: [
+                ...gameState.salesData.forecastHistory,
+                {
+                    turn: gameState.currentTurn,
+                    forecast,
+                    actualDemand,
+                    accuracy: forecastAccuracy,
+                    revenue
+                }
+            ],
+            demandHistory: [
+                ...gameState.salesData.demandHistory,
+                { turn: gameState.currentTurn, demand: actualDemand }
+            ].slice(-3), // Keep only last 3 for next forecast
+            currentForecast: forecast,
+            actualDemand,
+            forecastAccuracy,
+            strategicDecisions: strategicChoices,
+            revenue,
+            totalRevenue: gameState.salesData.totalRevenue + revenue
+        };
+
+        setGameState({
+            ...gameState,
+            salesData: updatedSalesData,
+            systemRequirement: actualDemand // Update production target
+        });
+
+        setSalesResults(results);
+        setScreen('sales_results');
+    };
+
     return (
         <div>
             {screen === 'home' && (
-                <HomeScreen 
+                <HomeScreen
                     onStartTurn={handleStartTurn}
                     currentTurn={gameState.currentTurn}
                     totalTurns={GAME_CONFIG.totalTurns}
                     onGoToLogistics={handleGoToLogistics}
+                    onGoToSales={handleGoToSales}
+                />
+            )}
+            {screen === 'sales' && (
+                <SalesScreen
+                    gameState={gameState}
+                    onSubmitDecision={handleSalesDecision}
+                    onBackToHome={handleBackToHome}
+                />
+            )}
+            {screen === 'sales_results' && (
+                <SalesResultsScreen
+                    gameState={gameState}
+                    turnResults={salesResults}
+                    onContinue={handleBackToHome}
                 />
             )}
             {screen === 'production' && (
-                <ProductionScreen 
+                <ProductionScreen
                     gameState={gameState}
                     onSubmitDecision={handleSubmitDecision}
                     onBackToHome={handleBackToHome}
                 />
             )}
             {screen === 'logistics' && (
-                <LogisticsScreen 
+                <LogisticsScreen
                     onBackToHome={handleBackToHome}
                 />
             )}
             {screen === 'results' && (
-                <ResultsScreen 
+                <ResultsScreen
                     gameState={gameState}
                     turnResults={turnResults}
                     onContinue={handleContinue}
                 />
             )}
             {screen === 'final' && (
-                <FinalSummary 
+                <FinalSummary
                     gameState={gameState}
                     onRestart={handleRestart}
                 />
