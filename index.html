@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Label & Co. - Supply Chain Simulation</title>
+    <meta name="description"
+        content="Supply Chain Simulation Game with Sales, Production, Purchasing, and Logistics modules.">
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .gradient-bg {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+
+        .card-shadow {
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
+        }
+    </style>
+</head>
+
+<body>
+    <div id="root"></div>
+
+    <!-- Load scripts in dependency order -->
+    <!-- 1. Config & Constants (no dependencies) -->
+    <script type="text/babel" src="js/config/gameConfig.js"></script>
+
+    <!-- 2. Shared Helpers (depends on config) -->
+    <script type="text/babel" src="js/shared/helpers.js"></script>
+
+    <!-- 3. Shared Components (depends on config) -->
+    <script type="text/babel" src="js/shared/HomeScreen.js"></script>
+
+    <!-- 4. Logistics Module (TurkeyMap first, then LogisticsScreen) -->
+    <script type="text/babel" src="js/logistics/TurkeyMap.js"></script>
+    <script type="text/babel" src="js/logistics/LogisticsScreen.js"></script>
+
+    <!-- 5. Sales Module -->
+    <script type="text/babel" src="js/sales/SalesScreen.js"></script>
+    <script type="text/babel" src="js/sales/SalesResultsScreen.js"></script>
+
+    <!-- 6. Production Module -->
+    <script type="text/babel" src="js/production/ProductionScreen.js"></script>
+    <script type="text/babel" src="js/production/ResultsScreen.js"></script>
+    <script type="text/babel" src="js/production/FinalSummary.js"></script>
+
+    <!-- 7. Purchasing Module -->
+    <script type="text/babel" src="js/purchasing/PurchasingScreen.js"></script>
+    <script type="text/babel" src="js/purchasing/PurchasingResultsScreen.js"></script>
+
+    <!-- 8. Main App Orchestrator (loaded last - uses all components) -->
+    <script type="text/babel" src="app.js"></script>
+</body>
+
+</html>

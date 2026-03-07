@@ -1,0 +1,245 @@
+# 🏭 Label & Co. — Supply Chain Simulation Game
+
+A **6-turn supply chain simulation** built for Industrial Engineering students. Players manage 4 independent supply chain roles — Sales, Production, Purchasing, and Logistics — each with its own decision-making, formulas, and KPI tracking.
+
+---
+
+## 🎯 What This Project Does
+
+Students play as supply chain managers, making turn-by-turn decisions across 4 modules:
+
+| Module | Role | Key Decisions | Primary KPI |
+|--------|------|---------------|-------------|
+| 📊 **Sales** | Demand Forecaster | Forecast demand, choose method, make strategic decisions | Forecast Accuracy |
+| 🏭 **Production** | Production Planner | Set MPS, invest in capacity, review MRP | Efficiency Index |
+| 🛒 **Purchasing** | Procurement Manager | Select suppliers, order materials, manage budget | Cost & Shortages |
+| 🚚 **Logistics** | Route Planner | Select customers, optimize routes, manage capacity | Route Efficiency |
+
+Each module operates **independently** — decisions in one module affect only that module's KPIs.
+
+---
+
+## 🚀 How to Run
+
+### Method 1: Python HTTP Server (Recommended)
+```bash
+cd graduating-project-simulation-main
+python -m http.server 8000
+# Open browser: http://localhost:8000
+```
+
+### Method 2: VS Code Live Server
+1. Open the project folder in VS Code
+2. Right-click `index.html`
+3. Select "Open with Live Server"
+
+### Method 3: Any Static Server (Node.js)
+```bash
+npx serve .
+```
+
+> **Note:** Due to Babel's in-browser transpilation with multiple script files, opening `index.html` directly via `file://` may not work. Use a local HTTP server.
+
+---
+
+## 📁 Project Structure
+
+```
+graduating-project-simulation-main/
+│
+├── index.html                          # Entry point — loads all scripts
+├── app.js                              # Main App orchestrator (state + routing)
+│
+├── js/
+│   ├── config/
+│   │   └── gameConfig.js               # All constants, configs, initial state
+│   │
+│   ├── shared/
+│   │   ├── helpers.js                  # Forecasting & utility functions
+│   │   └── HomeScreen.js               # Home navigation screen
+│   │
+│   ├── sales/
+│   │   ├── SalesScreen.js              # Sales forecasting interface
+│   │   └── SalesResultsScreen.js       # Forecast accuracy results
+│   │
+│   ├── production/
+│   │   ├── ProductionScreen.js         # MPS/MRP planning interface
+│   │   ├── ResultsScreen.js            # Production turn results
+│   │   └── FinalSummary.js             # End-of-simulation summary
+│   │
+│   ├── purchasing/
+│   │   ├── PurchasingScreen.js         # Supplier ordering interface
+│   │   └── PurchasingResultsScreen.js  # Order results display
+│   │
+│   └── logistics/
+│       ├── TurkeyMap.js                # SVG route map component
+│       └── LogisticsScreen.js          # Route planning interface
+│
+├── docs/                               # Detailed module documentation
+│   ├── SALES_MODULE.md                 # Sales formulas & logic
+│   ├── PRODUCTION_MODULE.md            # Production formulas & logic
+│   ├── PURCHASING_MODULE.md            # Purchasing formulas & logic
+│   └── LOGISTICS_MODULE.md             # Logistics formulas & logic
+│
+├── ARCHITECTURE.md                     # Technical architecture & data flow
+└── CHANGELOG.md                        # Detailed change history
+```
+
+---
+
+## 🎮 How to Play
+
+### Game Structure
+The simulation runs for **6 turns**. Each turn, the player navigates to one or more modules from the Home Screen, makes decisions, and reviews results.
+
+### Module Flows
+
+**📊 Sales (per turn):**
+```
+Home → View demand history → Choose forecast method → Enter prediction → 
+Select strategic decisions → Submit → View accuracy & revenue → Home
+```
+
+**🏭 Production (per turn):**
+```
+Home → View requirements & capacity → Enter MPS → Choose investment → 
+Review MRP → Submit → View results (crisis may occur) → Home
+```
+
+**🛒 Purchasing (per turn):**
+```
+Home → View material needs → Select suppliers → Enter quantities → 
+Review costs → Submit → View orders & shortages (crisis may occur) → Home
+```
+
+**🚚 Logistics (sandbox):**
+```
+Home → Select customers on map → Set vehicle capacity/speed → 
+View route, cost, and efficiency → Home
+```
+
+---
+
+## 🧮 Key Formulas Summary
+
+### Sales
+| Formula | Expression |
+|---------|------------|
+| Moving Average | `F_t = (D_(t-1) + D_(t-2) + D_(t-3)) / 3` |
+| Exponential Smoothing | `F_t = α × D_(t-1) + (1-α) × F_(t-1)`, α = 0.3 |
+| Forecast Accuracy | `1 - |D_actual - D_forecast| / D_actual` |
+| Revenue | `Actual Demand × Base Price × Price Multiplier` |
+
+### Production
+| Formula | Expression |
+|---------|------------|
+| MRP | `Net Need = max(0, MPS - Current Stock)` |
+| Efficiency | `(Actual Production / Capacity) - (Scrap / MPS)` |
+| Total Cost | `Material + Conversion + Investment` |
+
+### Purchasing
+| Formula | Expression |
+|---------|------------|
+| EOQ | `√((2 × Demand × ₺100) / ₺2)` |
+| Order Cost | `(Qty × Unit Price) + ₺100` per material |
+| Same-Supplier Discount | `Total × 10%` if both materials from same supplier |
+
+### Logistics
+| Formula | Expression |
+|---------|------------|
+| Distance | `√((x₂-x₁)² + (y₂-y₁)²) × 10 km` |
+| Cost | `$5,000 + Distance × $25/km` |
+| Efficiency | `Estimated Minimum Cost / Player Cost` |
+
+> For detailed formulas, worked examples, and complete logic explanations, see the individual module docs in the `docs/` folder.
+
+---
+
+## 🎲 Crisis System
+
+Random events add uncertainty to Production and Purchasing modules.
+
+**Production Crises (20% chance per turn):**
+| Crisis | Effect |
+|--------|--------|
+| Label Printing Failure | +50% conversion cost |
+| Software Crash | 10% scrap rate |
+| Double Machine Failure | All production cancelled |
+| Box Folding Failure | 20% scrap rate |
+
+**Purchasing Crises (10% chance per turn):**
+| Crisis | Effect |
+|--------|--------|
+| Supplier Strike | +50% material prices |
+| Logistics Delay | +₺100 expedited shipping |
+| Quality Control Failure | 20% of materials rejected |
+
+---
+
+## 🛠 Technology Stack
+
+| Technology | Purpose | How Loaded |
+|------------|---------|------------|
+| React 18 | UI components & state | CDN (unpkg.com) |
+| ReactDOM 18 | DOM rendering | CDN (unpkg.com) |
+| Babel Standalone | In-browser JSX transpilation | CDN (unpkg.com) |
+| Tailwind CSS | Utility-first styling | CDN (cdn.tailwindcss.com) |
+
+**No build system required.** No Node.js, npm, webpack, or Vite needed. All transpilation happens in the browser.
+
+---
+
+## 📊 Initial Game Parameters
+
+| Parameter | Value |
+|-----------|-------|
+| Total turns | 6 |
+| Starting capacity | 1,000 units |
+| Starting boxes | 500 |
+| Starting labels | 500 |
+| Starting finished products | 200 |
+| Base selling price | ₺25/unit |
+| Box cost (production) | ₺20/unit |
+| Label cost (production) | ₺5/unit |
+| Conversion cost | ₺15/unit |
+| Purchasing budget/turn | ₺10,000 |
+| Demand variability | ±15% |
+
+---
+
+## 📝 Documentation Index
+
+| Document | Contents |
+|----------|----------|
+| [SALES_MODULE.md](docs/SALES_MODULE.md) | Sales forecasting formulas, strategic decisions, accuracy KPI |
+| [PRODUCTION_MODULE.md](docs/PRODUCTION_MODULE.md) | MRP, efficiency, cost calculations, crisis scenarios |
+| [PURCHASING_MODULE.md](docs/PURCHASING_MODULE.md) | EOQ, supplier reliability, ordering costs, budget management |
+| [LOGISTICS_MODULE.md](docs/LOGISTICS_MODULE.md) | VRP distance, transportation cost, route efficiency KPI |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | File structure, data flow diagrams, guides for adding features |
+| [CHANGELOG.md](CHANGELOG.md) | Detailed record of modularization changes |
+
+---
+
+## 🔄 Future Improvements
+
+- **Backend integration** (Django + PostgreSQL) for persistent game state
+- **Multi-player support** with real-time role coordination
+- **User authentication** and leaderboards
+- **Data persistence** (save/load games, prevent refresh reset)
+- **Professor admin panel** for scenario configuration
+- **Full VRP solver** for Logistics module (currently uses heuristic approximation)
+
+---
+
+## 🐛 Known Limitations
+
+- No connection between modules (each operates independently)
+- No data persistence — refreshing the browser resets the game
+- No user authentication
+- Logistics efficiency uses a 70% heuristic approximation for optimal route
+- Crisis effects are simplified (single event per turn)
+
+---
+
+**Course:** Industrial Engineering — Supply Chain Simulation  
+**Created by:** Ali Murat Gültekin & Başar Erses
