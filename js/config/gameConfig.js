@@ -222,6 +222,12 @@ const STRATEGIC_DECISIONS = [
 const initialGameState = {
     currentTurn: 1,
     capacity: 1000,
+    completedModules: {
+        sales: false,
+        production: false,
+        purchasing: false,
+        logistics: false
+    },
     inventory: {
         boxes: 500,
         labels: 500,

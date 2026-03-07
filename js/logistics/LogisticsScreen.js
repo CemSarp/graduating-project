@@ -1,5 +1,5 @@
 // Logistics Screen (VRP Mode) - UI Only
-function LogisticsScreen({ onBackToHome }) {
+function LogisticsScreen({ onBackToHome, onComplete, isCompleted }) {
     const [vehicleCapacity, setVehicleCapacity] = useState(LOGISTICS_CONFIG.vehicleBaseCapacity);
     const [vehicleSpeed, setVehicleSpeed] = useState(70);
     const [selectedCustomers, setSelectedCustomers] = useState(LOGISTICS_CUSTOMERS.map(c => c.id));
@@ -68,12 +68,27 @@ function LogisticsScreen({ onBackToHome }) {
                             Create transportation plan with customer coordinates, fixed demands, and vehicle capacity.
                         </p>
                     </div>
-                    <button
-                        onClick={onBackToHome}
-                        className="bg-gray-200 text-gray-700 px-6 py-2 rounded-lg hover:bg-gray-300 transition-colors"
-                    >
-                        ← Home
-                    </button>
+                    <div className="flex gap-3">
+                        <button
+                            onClick={onBackToHome}
+                            className="bg-gray-200 text-gray-700 px-6 py-2 rounded-lg hover:bg-gray-300 transition-colors"
+                        >
+                            ← Home
+                        </button>
+                        {!isCompleted && (
+                            <button
+                                onClick={onComplete}
+                                className="bg-green-600 text-white px-6 py-2 rounded-lg hover:bg-green-700 transition-colors font-semibold"
+                            >
+                                ✅ Complete & Continue
+                            </button>
+                        )}
+                        {isCompleted && (
+                            <span className="bg-green-100 text-green-700 px-6 py-2 rounded-lg font-semibold border-2 border-green-300">
+                                ✅ Completed
+                            </span>
+                        )}
+                    </div>
                 </div>
             </div>
 
@@ -93,8 +108,8 @@ function LogisticsScreen({ onBackToHome }) {
                                     key={customer.id}
                                     onClick={() => toggleCustomer(customer.id)}
                                     className={`w-full flex items-center justify-between px-3 py-2 rounded-lg border text-sm transition-all ${selectedCustomers.includes(customer.id)
-                                            ? 'bg-blue-50 border-blue-300'
-                                            : 'bg-white border-gray-200 hover:border-blue-200'
+                                        ? 'bg-blue-50 border-blue-300'
+                                        : 'bg-white border-gray-200 hover:border-blue-200'
                                         }`}
                                 >
                                     <div className="text-left">
@@ -157,10 +172,10 @@ function LogisticsScreen({ onBackToHome }) {
                             <div className="w-full bg-gray-200 rounded-full h-4">
                                 <div
                                     className={`h-4 rounded-full ${exceedsCapacity
-                                            ? 'bg-red-500'
-                                            : capacityUtilization < 0.8
-                                                ? 'bg-yellow-400'
-                                                : 'bg-green-500'
+                                        ? 'bg-red-500'
+                                        : capacityUtilization < 0.8
+                                            ? 'bg-yellow-400'
+                                            : 'bg-green-500'
                                         }`}
                                     style={{ width: `${Math.min(100, capacityUtilization * 100)}%` }}
                                 ></div>
@@ -267,10 +282,10 @@ function LogisticsScreen({ onBackToHome }) {
                                 <div className="w-full bg-gray-200 rounded-full h-5">
                                     <div
                                         className={`h-5 rounded-full flex items-center justify-center text-xs text-white font-bold ${efficiency >= 0.9
-                                                ? 'bg-green-500'
-                                                : efficiency >= 0.7
-                                                    ? 'bg-yellow-500'
-                                                    : 'bg-red-500'
+                                            ? 'bg-green-500'
+                                            : efficiency >= 0.7
+                                                ? 'bg-yellow-500'
+                                                : 'bg-red-500'
                                             }`}
                                         style={{ width: `${Math.min(100, efficiency * 100)}%` }}
                                     >
