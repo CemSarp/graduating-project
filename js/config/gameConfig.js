@@ -1,0 +1,295 @@
+const { useState, useEffect } = React;
+
+// Game Constants
+const GAME_CONFIG = {
+    totalTurns: 6,
+    baseCapacity: 1000,
+    boxCost: 20,
+    labelCost: 5,
+    conversionCost: 15,
+    scrapProbability: 0.05,
+    scrapAmount: 0.02,
+    holdingCost: 2,
+};
+
+// Logistics (VRP) Mock Config & Data
+const LOGISTICS_CONFIG = {
+    vehicleBaseCapacity: 1200,
+    vehicleCapacityRange: [600, 2000],
+    vehicleSpeedRange: [40, 100], // km/h
+};
+
+const LOGISTICS_CUSTOMERS = [
+    { id: 'M001', name: 'M001', demand: 600, x: 10, y: 40 },
+    { id: 'M002', name: 'M002', demand: 350, x: 25, y: 65 },
+    { id: 'M003', name: 'M003', demand: 420, x: 55, y: 30 },
+    { id: 'M004', name: 'M004', demand: 280, x: 70, y: 55 },
+    { id: 'M005', name: 'M005', demand: 500, x: 85, y: 20 },
+];
+
+// Sales Configuration
+const SALES_CONFIG = {
+    initialDemandHistory: [
+        { turn: -2, demand: 1500 },
+        { turn: -1, demand: 1650 },
+        { turn: 0, demand: 1800 }
+    ],
+    demandVariability: 0.15,  // ±15% randomness
+    smoothingAlpha: 0.3,      // For exponential smoothing
+    basePrice: 25,            // Base selling price per unit
+    marketGrowthRate: 0.05    // 5% market growth per turn
+};
+
+// Purchasing Configuration
+const PURCHASING_CONFIG = {
+    orderingCost: 100, // Cost per order
+    budgetLimit: 10000, // Initial budget per turn
+    // Dynamic Requirement Function
+    getMaterialRequirement: (turn) => {
+        // Variable demand between 700 and 2000
+        const base = 700;
+        const variance = 1300; // 2000 - 700
+        const randomFactor = Math.sin(turn * 999) * 0.5 + 0.5; // Pseudo-random 0-1
+        return Math.floor(base + (variance * randomFactor));
+    },
+    calculateEOQ: (demand) => {
+        // EOQ = Sqrt((2 * Demand * OrderingCost) / HoldingCost)
+        return Math.round(Math.sqrt((2 * demand * 100) / 2));
+    },
+};
+
+// Supplier Data
+const SUPPLIERS = [
+    {
+        id: 1,
+        name: "Alpha Supplies",
+        prices: { boxes: 10, labels: 5 },
+        leadTime: 1,
+        quality: 0.98,
+        reliability: 0.95
+    },
+    {
+        id: 2,
+        name: "Beta Materials",
+        prices: { boxes: 9, labels: 4.5 },
+        leadTime: 2,
+        quality: 0.95,
+        reliability: 0.90
+    },
+    {
+        id: 3,
+        name: "Gamma Corp",
+        prices: { boxes: 12, labels: 6 },
+        leadTime: 1,
+        quality: 0.99,
+        reliability: 0.99
+    },
+    {
+        id: 4,
+        name: "Delta Traders",
+        prices: { boxes: 8, labels: 4 },
+        leadTime: 3,
+        quality: 0.90,
+        reliability: 0.85
+    }
+];
+
+// Purchasing Crisis Scenarios
+const PURCHASING_CRISES = [
+    {
+        id: 1,
+        name: "Supplier Strike",
+        effect: "Material prices increased by 50%",
+        priceMultiplier: 1.5
+    },
+    {
+        id: 2,
+        name: "Logistics Delay",
+        effect: "Expedited shipping required (+500% Ordering Cost)",
+        orderingCostMultiplier: 5
+    },
+    {
+        id: 3,
+        name: "Quality Control Failure",
+        effect: "20% of received materials rejected",
+        quantityMultiplier: 0.8
+    }
+];
+
+// Strategic Decision Options
+const STRATEGIC_DECISIONS = [
+    {
+        id: 'marketing',
+        question: 'Marketing Investment Strategy',
+        description: 'Invest in marketing to boost demand',
+        options: [
+            {
+                value: 'none',
+                label: 'No Investment (₺0)',
+                effect: 'No change to demand',
+                demandImpact: 0,
+                cost: 0
+            },
+            {
+                value: 'basic',
+                label: 'Basic Campaign (₺5,000)',
+                effect: '+5% demand boost',
+                demandImpact: 0.05,
+                cost: 5000
+            },
+            {
+                value: 'premium',
+                label: 'Premium Campaign (₺15,000)',
+                effect: '+12% demand boost',
+                demandImpact: 0.12,
+                cost: 15000
+            }
+        ]
+    },
+    {
+        id: 'pricing',
+        question: 'Pricing Strategy',
+        description: 'Adjust product pricing to optimize revenue',
+        options: [
+            {
+                value: 'discount',
+                label: 'Discount Pricing (-10%)',
+                effect: '+8% demand, -10% revenue per unit',
+                demandImpact: 0.08,
+                priceMultiplier: 0.9
+            },
+            {
+                value: 'standard',
+                label: 'Standard Pricing',
+                effect: 'No change',
+                demandImpact: 0,
+                priceMultiplier: 1.0
+            },
+            {
+                value: 'premium',
+                label: 'Premium Pricing (+15%)',
+                effect: '-5% demand, +15% revenue per unit',
+                demandImpact: -0.05,
+                priceMultiplier: 1.15
+            }
+        ]
+    },
+    {
+        id: 'logistics_support',
+        question: 'Logistics Performance Incentive',
+        description: 'Pay drivers extra for faster delivery',
+        options: [
+            {
+                value: 'none',
+                label: 'No Incentive',
+                effect: 'No change to logistics efficiency',
+                logisticsImpact: 0,
+                cost: 0
+            },
+            {
+                value: 'bonus',
+                label: 'Performance Bonus (+₺3,000)',
+                effect: '+10% logistics efficiency (display only)',
+                logisticsImpact: 0.10,
+                cost: 3000
+            }
+        ]
+    },
+    {
+        id: 'quality_investment',
+        question: 'Quality Control Investment',
+        description: 'Invest in quality to reduce production scrap',
+        options: [
+            {
+                value: 'none',
+                label: 'No Investment',
+                effect: 'Normal scrap rate',
+                scrapReduction: 0,
+                cost: 0
+            },
+            {
+                value: 'basic',
+                label: 'Quality Audit (₺2,000)',
+                effect: '-2% production scrap (display only)',
+                scrapReduction: 0.02,
+                cost: 2000
+            }
+        ]
+    }
+];
+
+// Initial Game State
+const initialGameState = {
+    currentTurn: 1,
+    capacity: 1000,
+    completedModules: {
+        sales: false,
+        production: false,
+        purchasing: false,
+        logistics: false
+    },
+    inventory: {
+        boxes: 500,
+        labels: 500,
+        finishedProducts: 200
+    },
+    systemRequirement: 2000, // Variable demand target (simulating Sales role)
+    history: [
+        { turn: 0, efficiency: 0.85, actualProduction: 850, scrap: 0 }
+    ],
+    totalCost: 0,
+    cumulativeEfficiency: 0,
+    salesData: {
+        demandHistory: SALES_CONFIG.initialDemandHistory,
+        forecastHistory: [],
+        currentForecast: null,
+        actualDemand: null,
+        forecastAccuracy: null,
+        strategicDecisions: {
+            marketing: 'none',
+            pricing: 'standard',
+            logistics_support: 'none',
+            quality_investment: 'none'
+        },
+        revenue: 0,
+        totalRevenue: 0
+    },
+    purchasing: {
+        currentTurn: 1,
+        inventory: {
+            boxes: 500,
+            labels: 500
+        },
+        budget: 10000,
+        history: [],
+        totalCost: 0
+    }
+};
+
+// Crisis scenarios
+const CRISIS_SCENARIOS = [
+    {
+        id: 1,
+        name: "Label Printing Failure",
+        effect: "Production cost increased by 50%",
+        costMultiplier: 1.5
+    },
+    {
+        id: 4,
+        name: "Software Crash",
+        effect: "Production occurs with 10% scrap rate",
+        scrapIncrease: 0.10
+    },
+    {
+        id: 8,
+        name: "Double Machine Failure",
+        effect: "Planned production is cancelled",
+        productionCancel: true
+    },
+    {
+        id: 9,
+        name: "Box Folding Failure",
+        effect: "20% of production goes to scrap",
+        scrapIncrease: 0.20
+    }
+];
