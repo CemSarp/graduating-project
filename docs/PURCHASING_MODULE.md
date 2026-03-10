@@ -27,34 +27,18 @@ HomeScreen → PurchasingScreen → PurchasingResultsScreen → HomeScreen
 
 ### 1. Dynamic Material Requirement
 
-Material need changes each turn using a deterministic pseudo-random formula (seeded by turn number so every player gets the same requirement per turn).
+Material need is no longer randomly generated in the Purchasing module. It is deterministic and completely synced with the **Production** and **Sales** modules for true multiplayer gameplay.
 
 ```
-Requirement(turn) = Base + Variance × PseudoRandom(turn)
-
-Where:
-  Base = 700 units
-  Variance = 1300 (range: 700–2000)
-  PseudoRandom(turn) = sin(turn × 999) × 0.5 + 0.5  (mapped to 0–1)
+Requirement(turn) = gameState.systemRequirement
 ```
 
-**Code:**
-```javascript
-getMaterialRequirement: (turn) => {
-    const base = 700;
-    const variance = 1300;
-    const randomFactor = Math.sin(turn * 999) * 0.5 + 0.5;
-    return Math.floor(base + (variance * randomFactor));
-}
-```
+**Workflow:**
+1. **Sales** forecasts market demand and determines actual demand.
+2. **Production** attempts to fulfill this demand, generating material requirements.
+3. **Purchasing** must fulfill those material requirements by ordering boxes and labels.
 
-**Turn-by-turn requirements:**
-
-| Turn | sin(turn × 999) | Factor (0–1) | Requirement |
-|------|-----------------|--------------|-------------|
-| 1 | sin(999) | varies | 700–2000 |
-| 2 | sin(1998) | varies | 700–2000 |
-| ... | ... | ... | ... |
+> **Note:** The `systemRequirement` variable updates when Sales/Production submit their turns. If playing single-player or doing a dry run, it might default to 2000 initially until Sales sets the new demand.
 
 ---
 
@@ -140,76 +124,71 @@ Final Cost = ₺5,580
 
 ---
 
-### 4. Supplier Reliability (Probabilistic Delivery)
+### 4. Supplier Lead Times & Pending Orders
 
-After submission, each supplier's reliability determines whether the full order is delivered.
+Unlike early versions of the game, suppliers no longer deliver instantly and reliability/rng failure has been removed. Instead, suppliers have a guaranteed **Lead Time** (1 to 3 turns).
 
 ```
-For each material order:
-  Roll random [0, 1]
-  If random < supplier.reliability → Full delivery (100%)
-  If random ≥ supplier.reliability → Partial delivery (70-90%)
-
-Partial delivery factor = 0.70 + random × 0.20  (uniform 70%–90%)
-Received Quantity = floor(Ordered × Partial Factor)
+Arrival Turn = Current Turn + Supplier.LeadTime
 ```
 
-**Code (in `app.js`):**
-```javascript
-if (orders.boxes.supplier) {
-    const isReliable = Math.random() < orders.boxes.supplier.reliability;
-    if (!isReliable) {
-        const failureFactor = 0.7 + (Math.random() * 0.2);
-        effectiveBoxQty = Math.floor(effectiveBoxQty * failureFactor);
-    }
-}
-```
+**Workflow:**
+1. Orders are submitted and placed into the `pendingOrders` queue.
+2. At the start of a turn, the system checks all pending orders.
+3. Any order where `Arrival Turn <= Current Turn` is delivered perfectly to the warehouse.
+4. Any order with `Arrival Turn > Current Turn` remains in transit.
 
-**Example (Alpha Supplies, 95% reliability):**
-```
-Order: 400 boxes from Alpha (reliability = 0.95)
-95% chance: Receive 400 boxes (full delivery)
-5% chance:  Receive 280–360 boxes (70–90% of order)
-```
+**Example:**
+Ordering from Delta Traders (Lead Time: 3) on Turn 1 means the items will arrive on Turn 4 (1 + 3). The player must calculate their needs 3 turns in advance to use this cheaper supplier efficiently.
 
 ---
 
-### 5. Inventory Update
+### 5. Warehouse Capacity & Holding Costs
+
+Inventory that isn't consumed by production immediately must be stored in the warehouse. Storing items incurs a Holding Cost per unit per turn.
+
+**Formulas:**
+```
+Total Inventory = Ending Boxes + Ending Labels
+Holding Cost = Total Inventory × Holding Cost Rate
+Over Capacity = max(0, Total Inventory - Warehouse Capacity)
+Overflow Penalty = Over Capacity × ₺5 (Penalty Rate)
+Total Storage Cost = Holding Cost + Overflow Penalty
+```
+
+**Warehouse Upgrades:**
+Players can permanently increase their warehouse capacity and lower their holding cost rate by investing in upgrades.
+
+| Upgrade Type | Cost | Capacity Boost | Cost Reduction | Construction Time |
+|--------------|------|----------------|----------------|-------------------|
+| Normal Upgrade | ₺2,500 | +25% | -10% | 3 Turns |
+| Large Upgrade | ₺6,000 | +50% | -20% | 5 Turns |
+
+- Construction starts immediately and costs are paid upfront.
+- Only **one** upgrade can be constructed at a time.
+- The capacity and cost reduction effects apply *only after* the construction time has finished. Upgrades persist for the rest of the game.
+
+---
+
+### 6. Inventory Update
 
 After orders are processed, inventory is updated based on effective received quantity and material requirement.
 
 ```
-Ending Inventory = max(0, Starting Inventory + Received Quantity - Requirement)
-Shortage = max(0, Requirement - (Starting Inventory + Received Quantity))
+Ending Inventory = max(0, Starting Inventory + Arriving Orders - Requirement)
+Shortage = max(0, Requirement - (Starting Inventory + Arriving Orders))
 ```
-
-**Code (in `app.js`):**
-```javascript
-const newBoxes = Math.max(0, 
-    gameState.purchasing.inventory.boxes + effectiveBoxQty - requirement);
-const boxShortage = Math.max(0, 
-    requirement - (gameState.purchasing.inventory.boxes + effectiveBoxQty));
-```
-
-**Example:**
-```
-Starting Boxes = 500, Received = 400, Requirement = 1200
-Ending = max(0, 500 + 400 - 1200) = max(0, -300) = 0
-Shortage = max(0, 1200 - 900) = 300 boxes short
-```
-
----
 
 ## Supplier Data
 
-| Supplier | Box Price | Label Price | Lead Time | Quality | Reliability |
-|----------|-----------|-------------|-----------|---------|-------------|
-| **Alpha Supplies** | ₺10 | ₺5 | 1 turn | 98% | 95% |
-| **Beta Materials** | ₺9 | ₺4.50 | 2 turns | 95% | 90% |
-| **Gamma Corp** | ₺12 | ₺6 | 1 turn | 99% | 99% |
-| **Delta Traders** | ₺8 | ₺4 | 3 turns | 90% | 85% |
+| Supplier | Box Price | Label Price | Box Lead Time | Label Lead Time |
+|----------|-----------|-------------|---------------|-----------------|
+| **Alpha Supplies** | ₺10 | ₺6 | 1 turn | 2 turns |
+| **Beta Materials** | ₺9 | ₺4 | 2 turns | 1 turn |
+| **Gamma Corp** | ₺13 | ₺3 | 1 turn | 3 turns |
+| **Delta Traders** | ₺8 | ₺5 | 3 turns | 3 turns |
 
-**Trade-off:** Cheapest supplier (Delta, ₺8/box) has lowest reliability (85%). Most reliable (Gamma, 99%) costs most (₺12/box).
+**Trade-off:** Cheaper prices mean you have to wait longer. Alpha is fast for boxes but expensive, while Beta is fast for labels but expensive. Players must mix and match and plan multiple turns ahead.
 
 ---
 
@@ -227,13 +206,15 @@ Crisis effects are applied **after** the player submits but **before** reliabili
 
 ---
 
-## Budget & Reset
+## Budget & Financials
 
 ```
-Budget per turn: ₺10,000
-Budget resets each turn after purchasing is complete
-If order cost > budget: Order blocked (validation prevents submission)
+Initial Budget: ₺10,000 (Does not reset every turn)
+Total Turn Cost = Total Order Cost + Holding Cost (+ Penalties + Warehouse Construction)
+End Turn Budget = Previous Budget - Total Turn Cost
 ```
+
+If a player runs out of money, they can no longer make large material orders. They must wait for revenue from sales to replenish the system (via the multiplayer feedback loop) or rely on existing inventory.
 
 ---
 
@@ -241,14 +222,15 @@ If order cost > budget: Order blocked (validation prevents submission)
 
 ```javascript
 PURCHASING_CONFIG = {
-    orderingCost: 100,     // ₺100 fixed cost per order
-    budgetLimit: 10000,    // ₺10,000 per turn
-    getMaterialRequirement: (turn) => { ... },  // 700–2000 units
-    calculateEOQ: (demand) => { ... }           // Reference only
+    orderingCost: 100,             // ₺100 fixed cost per order
+    holdingCostPerUnit: 3,         // Starts at ₺3/unit
+    overflowPenaltyPerUnit: 5,     // ₺5 extra per unit over capacity
+    calculateEOQ: (demand) => { ... }
 }
 ```
 
-**Starting Inventory:**
+**Starting State:**
+- Warehouse Capacity: 2000 units
 - Boxes: 500 units
 - Labels: 500 units
 

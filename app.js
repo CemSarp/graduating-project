@@ -89,18 +89,33 @@ function App() {
             inventory: newInventory,
             systemRequirement: nextSystemRequirement,
             history: newHistory,
-            totalCost: gameState.totalCost + totalCost
+            totalCost: gameState.totalCost + totalCost,
+            completedModules: { ...gameState.completedModules, production: true }
         });
 
         setTurnResults(results);
         setScreen('results');
     };
 
-    const handleContinue = () => {
+    const handleAdvanceTurn = () => {
         if (gameState.currentTurn < GAME_CONFIG.totalTurns) {
+            const nextTurn = gameState.currentTurn + 1;
+            let nextPurchasingState = { ...gameState.purchasing, currentTurn: nextTurn };
+
+            // Check if any warehouse construction finishes at the start of next turn
+            if (nextPurchasingState.activeConstruction && nextPurchasingState.activeConstruction.arrivalTurn <= nextTurn) {
+                const upgConfig = PURCHASING_CONFIG.warehouseUpgrades[nextPurchasingState.activeConstruction.type];
+                nextPurchasingState.warehouseCapacity = Math.round(nextPurchasingState.warehouseCapacity * (1 + upgConfig.capacityBoost));
+                nextPurchasingState.holdingCostRate = Math.round(nextPurchasingState.holdingCostRate * (1 - upgConfig.holdingCostReduction) * 100) / 100;
+                nextPurchasingState.upgradeCount = (nextPurchasingState.upgradeCount || 0) + 1;
+                nextPurchasingState.activeConstruction = null; // finished!
+            }
+
             setGameState({
                 ...gameState,
-                currentTurn: gameState.currentTurn + 1
+                currentTurn: nextTurn,
+                purchasing: nextPurchasingState,
+                completedModules: { sales: false, production: false, purchasing: false, logistics: false }
             });
             setScreen('home');
         } else {
@@ -176,7 +191,8 @@ function App() {
         setGameState({
             ...gameState,
             salesData: updatedSalesData,
-            systemRequirement: actualDemand
+            systemRequirement: actualDemand,
+            completedModules: { ...gameState.completedModules, sales: true }
         });
 
         setSalesResults(results);
@@ -188,12 +204,13 @@ function App() {
     };
 
     const handlePurchasingDecision = (decision) => {
-        const { orders, financials, projections } = decision;
+        const { orders, financials, projections, warehouseUpgrade } = decision;
+        const currentTurn = gameState.purchasing.currentTurn;
 
         // Crisis Logic (10% chance)
         const crisis = Math.random() < 0.10 ? PURCHASING_CRISES[Math.floor(Math.random() * PURCHASING_CRISES.length)] : null;
 
-        // Apply Crisis Effects
+        // Apply Crisis Effects to cost
         let finalTotalCost = financials.finalTotal;
         let effectiveBoxQty = orders.boxes.quantity;
         let effectiveLabelQty = orders.labels.quantity;
@@ -211,50 +228,122 @@ function App() {
             }
         }
 
-        // Apply Reliability (Probabilistic Delivery)
-        if (!crisis || !crisis.quantityMultiplier) {
-            if (orders.boxes.supplier) {
-                const isReliable = Math.random() < orders.boxes.supplier.reliability;
-                if (!isReliable) {
-                    const failureFactor = 0.7 + (Math.random() * 0.2);
-                    effectiveBoxQty = Math.floor(effectiveBoxQty * failureFactor);
-                }
-            }
-            if (orders.labels.supplier) {
-                const isReliable = Math.random() < orders.labels.supplier.reliability;
-                if (!isReliable) {
-                    const failureFactor = 0.7 + (Math.random() * 0.2);
-                    effectiveLabelQty = Math.floor(effectiveLabelQty * failureFactor);
-                }
+        // ─── LEAD TIME: Add orders to pending queue (per-material) ──
+        let newPendingOrders = [...gameState.purchasing.pendingOrders];
+
+        // Add new box order to pending (if any)
+        if (effectiveBoxQty > 0 && orders.boxes.supplier) {
+            const boxLeadTime = orders.boxes.supplier.leadTime.boxes;
+            newPendingOrders.push({
+                arrivalTurn: currentTurn + boxLeadTime,
+                boxes: effectiveBoxQty,
+                labels: 0,
+                supplierName: orders.boxes.supplier.name,
+                orderedTurn: currentTurn
+            });
+        }
+
+        // Add new label order to pending (if any)
+        if (effectiveLabelQty > 0 && orders.labels.supplier) {
+            const labelLeadTime = orders.labels.supplier.leadTime.labels;
+            newPendingOrders.push({
+                arrivalTurn: currentTurn + labelLeadTime,
+                boxes: 0,
+                labels: effectiveLabelQty,
+                supplierName: orders.labels.supplier.name,
+                orderedTurn: currentTurn
+            });
+        }
+
+        // ─── RECEIVE arriving orders (arrivalTurn <= currentTurn) ──
+        let arrivedBoxes = 0;
+        let arrivedLabels = 0;
+        const arrivedOrders = [];
+        const stillPending = [];
+
+        for (const order of newPendingOrders) {
+            if (order.arrivalTurn <= currentTurn) {
+                arrivedBoxes += order.boxes;
+                arrivedLabels += order.labels;
+                arrivedOrders.push(order);
+            } else {
+                stillPending.push(order);
             }
         }
 
-        // Recalculate Inventory with effective quantities
-        const requirement = PURCHASING_CONFIG.getMaterialRequirement(gameState.purchasing.currentTurn);
-        const newBoxes = Math.max(0, gameState.purchasing.inventory.boxes + effectiveBoxQty - requirement);
-        const newLabels = Math.max(0, gameState.purchasing.inventory.labels + effectiveLabelQty - requirement);
+        // ─── WAREHOUSE CONSTRUCTION (starts building this turn) ─────
+        let newWarehouseCapacity = gameState.purchasing.warehouseCapacity;
+        let newHoldingCostRate = gameState.purchasing.holdingCostRate;
+        let warehouseUpgradeCost = 0;
+        let newActiveConstruction = gameState.purchasing.activeConstruction ? { ...gameState.purchasing.activeConstruction } : null;
 
-        const boxShortage = Math.max(0, requirement - (gameState.purchasing.inventory.boxes + effectiveBoxQty));
-        const labelShortage = Math.max(0, requirement - (gameState.purchasing.inventory.labels + effectiveLabelQty));
+        if (warehouseUpgrade && !newActiveConstruction) {
+            const upgConfig = PURCHASING_CONFIG.warehouseUpgrades[warehouseUpgrade];
+            warehouseUpgradeCost = upgConfig.cost;
+            newActiveConstruction = {
+                type: warehouseUpgrade,
+                arrivalTurn: currentTurn + upgConfig.constructionTurns
+            };
+        }
+
+        const effectiveHoldingCost = newHoldingCostRate;
+
+        // ─── INVENTORY CALCULATION ────────────────────────────────
+        const requirement = gameState.systemRequirement;
+        const startBoxes = gameState.purchasing.inventory.boxes + arrivedBoxes;
+        const startLabels = gameState.purchasing.inventory.labels + arrivedLabels;
+        const newBoxes = Math.max(0, startBoxes - requirement);
+        const newLabels = Math.max(0, startLabels - requirement);
+
+        const boxShortage = Math.max(0, requirement - startBoxes);
+        const labelShortage = Math.max(0, requirement - startLabels);
+
+        // ─── HOLDING COST ─────────────────────────────────────────
+        const totalInventory = newBoxes + newLabels;
+        const holdingCost = Math.round(totalInventory * effectiveHoldingCost);
+        const overCapacity = Math.max(0, totalInventory - newWarehouseCapacity);
+        const overflowPenalty = Math.round(overCapacity * PURCHASING_CONFIG.overflowPenaltyPerUnit);
+        const totalStorageCost = holdingCost + overflowPenalty;
+
+        // ─── TOTAL COST ───────────────────────────────────────────
+        const grandTotal = finalTotalCost + warehouseUpgradeCost + totalStorageCost;
 
         const results = {
             orders: {
                 boxes: { ...orders.boxes, quantity: effectiveBoxQty },
                 labels: { ...orders.labels, quantity: effectiveLabelQty }
             },
-            financials: { ...financials, finalTotal: finalTotalCost },
+            financials: {
+                ...financials,
+                finalTotal: finalTotalCost,
+                warehouseUpgradeCost,
+                holdingCost,
+                overflowPenalty,
+                totalStorageCost,
+                grandTotal
+            },
             projections: {
                 endingBoxes: newBoxes,
                 endingLabels: newLabels,
                 boxShortage,
-                labelShortage
+                labelShortage,
+                totalInventory,
+                warehouseCapacity: newWarehouseCapacity,
+                overCapacity
             },
+            arrivedOrders,
+            pendingOrders: stillPending,
             crisis
         };
 
         const newHistory = [...gameState.purchasing.history, {
-            turn: gameState.purchasing.currentTurn,
-            results: { ...results, costs: { total: finalTotalCost }, effectiveQuantity: effectiveBoxQty + effectiveLabelQty, orderQuantity: orders.boxes.quantity + orders.labels.quantity }
+            turn: currentTurn,
+            results: {
+                ...results,
+                costs: { total: grandTotal },
+                effectiveQuantity: effectiveBoxQty + effectiveLabelQty,
+                orderQuantity: orders.boxes.quantity + orders.labels.quantity
+            }
         }];
 
         setGameState({
@@ -265,11 +354,17 @@ function App() {
                     boxes: newBoxes,
                     labels: newLabels
                 },
-                budget: gameState.purchasing.budget - finalTotalCost,
+                budget: gameState.purchasing.budget - grandTotal,
                 history: newHistory,
-                totalCost: gameState.purchasing.totalCost + finalTotalCost,
-                currentTurn: gameState.purchasing.currentTurn < GAME_CONFIG.totalTurns ? gameState.purchasing.currentTurn : gameState.purchasing.currentTurn
-            }
+                totalCost: gameState.purchasing.totalCost + grandTotal,
+                pendingOrders: stillPending,
+                warehouseCapacity: newWarehouseCapacity,
+                holdingCostRate: newHoldingCostRate,
+                totalHoldingCost: gameState.purchasing.totalHoldingCost + totalStorageCost,
+                activeConstruction: newActiveConstruction,
+                currentTurn: currentTurn < GAME_CONFIG.totalTurns ? currentTurn : currentTurn
+            },
+            completedModules: { ...gameState.purchasing.completedModules, ...gameState.completedModules, purchasing: true }
         });
 
         setTurnResults(results);
@@ -277,19 +372,16 @@ function App() {
     };
 
     const handlePurchasingContinue = () => {
-        if (gameState.purchasing.currentTurn < GAME_CONFIG.totalTurns) {
-            setGameState({
-                ...gameState,
-                purchasing: {
-                    ...gameState.purchasing,
-                    currentTurn: gameState.purchasing.currentTurn + 1,
-                    budget: PURCHASING_CONFIG.budgetLimit
-                }
-            });
-            setScreen('home');
-        } else {
-            setScreen('home');
-        }
+        setScreen('home');
+    };
+
+    const handleLogisticsDecision = (decision) => {
+        // Just mark as completed for now and return home
+        setGameState({
+            ...gameState,
+            completedModules: { ...gameState.completedModules, logistics: true }
+        });
+        setScreen('home');
     };
 
     return (
@@ -302,6 +394,8 @@ function App() {
                     onGoToLogistics={handleGoToLogistics}
                     onGoToSales={handleGoToSales}
                     onGoToPurchasing={handleGoToPurchasing}
+                    completedModules={gameState.completedModules}
+                    onAdvanceTurn={handleAdvanceTurn}
                 />
             )}
             {screen === 'sales' && (
@@ -341,6 +435,8 @@ function App() {
             )}
             {screen === 'logistics' && (
                 <LogisticsScreen
+                    gameState={gameState}
+                    onSubmitDecision={handleLogisticsDecision}
                     onBackToHome={handleBackToHome}
                 />
             )}
@@ -348,7 +444,7 @@ function App() {
                 <ResultsScreen
                     gameState={gameState}
                     turnResults={turnResults}
-                    onContinue={handleContinue}
+                    onContinue={handleBackToHome}
                 />
             )}
             {screen === 'final' && (

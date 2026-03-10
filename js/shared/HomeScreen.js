@@ -1,5 +1,10 @@
 // Home Screen Component
-function HomeScreen({ onStartTurn, currentTurn, totalTurns, onGoToLogistics, onGoToSales, onGoToPurchasing }) {
+function HomeScreen({ onStartTurn, currentTurn, totalTurns, onGoToLogistics, onGoToSales, onGoToPurchasing, completedModules, onAdvanceTurn }) {
+    const isSalesDone = completedModules?.sales;
+    const isProductionDone = completedModules?.production;
+    const isPurchasingDone = completedModules?.purchasing;
+    const isLogisticsDone = completedModules?.logistics;
+    const allDone = isSalesDone && isProductionDone && isPurchasingDone && isLogisticsDone;
     return (
         <div className="min-h-screen gradient-bg flex items-center justify-center p-6">
             <div className="bg-white rounded-3xl card-shadow p-12 max-w-2xl w-full">
@@ -38,32 +43,48 @@ function HomeScreen({ onStartTurn, currentTurn, totalTurns, onGoToLogistics, onG
                     <div className="space-y-4">
                         <button
                             onClick={onGoToSales}
-                            className="w-full bg-green-600 text-white font-bold text-xl px-12 py-4 rounded-full hover:bg-green-700 hover:shadow-2xl transform hover:scale-105 transition-all duration-300"
+                            disabled={isSalesDone}
+                            className={`w-full font-bold text-xl px-12 py-4 rounded-full transition-all duration-300 ${isSalesDone ? 'bg-gray-300 text-gray-500 cursor-not-allowed' : 'bg-green-600 text-white hover:bg-green-700 hover:shadow-2xl transform hover:scale-105'}`}
                         >
-                            📊 Go to Sales Forecasting Module
+                            {isSalesDone ? '✅ Sales Forecast Submitted' : '📊 Go to Sales Forecasting Module'}
                         </button>
 
                         <button
                             onClick={onStartTurn}
-                            className="w-full gradient-bg text-white font-bold text-xl px-12 py-4 rounded-full hover:shadow-2xl transform hover:scale-105 transition-all duration-300"
+                            disabled={isProductionDone}
+                            className={`w-full font-bold text-xl px-12 py-4 rounded-full transition-all duration-300 ${isProductionDone ? 'bg-gray-300 text-gray-500 cursor-not-allowed' : 'gradient-bg text-white hover:shadow-2xl transform hover:scale-105'}`}
                         >
-                            🏭 {currentTurn === 1 ? 'Go to Production Module' : 'Go to Production Module'}
+                            {isProductionDone ? '✅ Production Plan Submitted' : '🏭 Go to Production Module'}
                         </button>
 
                         <button
                             onClick={onGoToPurchasing}
-                            className="w-full bg-orange-600 text-white font-bold text-xl px-12 py-4 rounded-full hover:bg-orange-700 hover:shadow-2xl transform hover:scale-105 transition-all duration-300"
+                            disabled={isPurchasingDone}
+                            className={`w-full font-bold text-xl px-12 py-4 rounded-full transition-all duration-300 ${isPurchasingDone ? 'bg-gray-300 text-gray-500 cursor-not-allowed' : 'bg-orange-600 text-white hover:bg-orange-700 hover:shadow-2xl transform hover:scale-105'}`}
                         >
-                            🛒 Go to Purchasing Module
+                            {isPurchasingDone ? '✅ Purchasing Orders Submitted' : '🛒 Go to Purchasing Module'}
                         </button>
 
                         <button
                             onClick={onGoToLogistics}
-                            className="w-full bg-blue-600 text-white font-bold text-xl px-12 py-4 rounded-full hover:bg-blue-700 hover:shadow-2xl transform hover:scale-105 transition-all duration-300"
+                            disabled={isLogisticsDone}
+                            className={`w-full font-bold text-xl px-12 py-4 rounded-full transition-all duration-300 ${isLogisticsDone ? 'bg-gray-300 text-gray-500 cursor-not-allowed' : 'bg-blue-600 text-white hover:bg-blue-700 hover:shadow-2xl transform hover:scale-105'}`}
                         >
-                            🚚 Go to Logistics Module
+                            {isLogisticsDone ? '✅ Logistics Plan Submitted' : '🚚 Go to Logistics Module'}
                         </button>
                     </div>
+
+                    {allDone && (
+                        <div className="mt-8 pt-8 border-t-2 border-dashed border-gray-300 animate-fade-in-up">
+                            <p className="text-xl font-bold text-green-700 mb-4">🎉 All roles have submitted their decisions!</p>
+                            <button
+                                onClick={onAdvanceTurn}
+                                className="w-full bg-indigo-600 text-white font-bold text-2xl px-12 py-6 rounded-3xl shadow-lg hover:bg-indigo-700 hover:shadow-2xl transform hover:scale-105 transition-all duration-300 animate-pulse"
+                            >
+                                ⏳ Advance to Turn {currentTurn + 1}
+                            </button>
+                        </div>
+                    )}
                 </div>
             </div>
         </div>

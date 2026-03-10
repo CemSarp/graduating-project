@@ -44,53 +44,58 @@ const SALES_CONFIG = {
 const PURCHASING_CONFIG = {
     orderingCost: 100, // Cost per order
     budgetLimit: 10000, // Initial budget per turn
-    // Dynamic Requirement Function
-    getMaterialRequirement: (turn) => {
-        // Variable demand between 700 and 2000
-        const base = 700;
-        const variance = 1300; // 2000 - 700
-        const randomFactor = Math.sin(turn * 999) * 0.5 + 0.5; // Pseudo-random 0-1
-        return Math.floor(base + (variance * randomFactor));
-    },
-    calculateEOQ: (demand) => {
+    holdingCostPerUnit: 3, // ₺3 per unit per turn (starting rate)
+    overflowPenaltyPerUnit: 5, // ₺5 extra per unit over warehouse capacity
+    calculateEOQ: (demand, holdingCost) => {
         // EOQ = Sqrt((2 * Demand * OrderingCost) / HoldingCost)
-        return Math.round(Math.sqrt((2 * demand * 100) / 2));
+        const hc = holdingCost || 3;
+        return Math.round(Math.sqrt((2 * demand * 100) / hc));
     },
+    // Warehouse upgrades with construction times
+    warehouseUpgrades: {
+        normal: {
+            name: 'Normal Upgrade',
+            capacityBoost: 0.25,    // +25% capacity
+            holdingCostReduction: 0.10, // -10% holding cost
+            cost: 2500,
+            constructionTurns: 3    // takes 3 turns to build
+        },
+        large: {
+            name: 'Large Upgrade',
+            capacityBoost: 0.50,    // +50% capacity
+            holdingCostReduction: 0.20, // -20% holding cost
+            cost: 6000,
+            constructionTurns: 5    // takes 5 turns to build
+        }
+    }
 };
 
 // Supplier Data
+// Lead times differ per material — each supplier specializes differently
 const SUPPLIERS = [
     {
         id: 1,
         name: "Alpha Supplies",
-        prices: { boxes: 10, labels: 5 },
-        leadTime: 1,
-        quality: 0.98,
-        reliability: 0.95
+        prices: { boxes: 10, labels: 6 },
+        leadTime: { boxes: 1, labels: 2 },
     },
     {
         id: 2,
         name: "Beta Materials",
-        prices: { boxes: 9, labels: 4.5 },
-        leadTime: 2,
-        quality: 0.95,
-        reliability: 0.90
+        prices: { boxes: 9, labels: 4 },
+        leadTime: { boxes: 2, labels: 1 },
     },
     {
         id: 3,
         name: "Gamma Corp",
-        prices: { boxes: 12, labels: 6 },
-        leadTime: 1,
-        quality: 0.99,
-        reliability: 0.99
+        prices: { boxes: 12, labels: 7 },
+        leadTime: { boxes: 1, labels: 1 },
     },
     {
         id: 4,
         name: "Delta Traders",
-        prices: { boxes: 8, labels: 4 },
-        leadTime: 3,
-        quality: 0.90,
-        reliability: 0.85
+        prices: { boxes: 7, labels: 3.5 },
+        leadTime: { boxes: 3, labels: 2 },
     }
 ];
 
@@ -228,6 +233,13 @@ const initialGameState = {
         finishedProducts: 200
     },
     systemRequirement: 2000, // Variable demand target (simulating Sales role)
+    // Track which roles have submitted their decisions this turn
+    completedModules: {
+        sales: false,
+        production: false,
+        purchasing: false,
+        logistics: false
+    },
     history: [
         { turn: 0, efficiency: 0.85, actualProduction: 850, scrap: 0 }
     ],
@@ -256,7 +268,13 @@ const initialGameState = {
         },
         budget: 10000,
         history: [],
-        totalCost: 0
+        totalCost: 0,
+        pendingOrders: [],
+        warehouseCapacity: 2000,
+        holdingCostRate: 3,       // current effective holding cost per unit
+        upgradeCount: 0,          // how many times upgraded
+        activeConstruction: null, // tracked as { type: 'normal'|'large', arrivalTurn: number }
+        totalHoldingCost: 0
     }
 };
 

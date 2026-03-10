@@ -1,5 +1,5 @@
 // Logistics Screen (VRP Mode) - UI Only
-function LogisticsScreen({ onBackToHome }) {
+function LogisticsScreen({ gameState, onSubmitDecision, onBackToHome }) {
     const [vehicleCapacity, setVehicleCapacity] = useState(LOGISTICS_CONFIG.vehicleBaseCapacity);
     const [vehicleSpeed, setVehicleSpeed] = useState(70);
     const [selectedCustomers, setSelectedCustomers] = useState(LOGISTICS_CUSTOMERS.map(c => c.id));
@@ -226,6 +226,22 @@ function LogisticsScreen({ onBackToHome }) {
                                 </div>
                             </div>
                         )}
+                    </div>
+                    <div className="flex flex-col space-y-4">
+                        <button
+                            onClick={() => {
+                                onSubmitDecision({
+                                    totalRouteDistance,
+                                    calculatedTransportCost,
+                                    selectedCustomers,
+                                    vehicleCapacity,
+                                    vehicleSpeed
+                                });
+                            }}
+                            className="w-full gradient-bg text-white font-bold text-xl px-8 py-4 rounded-xl hover:shadow-2xl transform hover:scale-105 transition-all duration-300"
+                        >
+                            Submit Logistics Plan
+                        </button>
                     </div>
                 </div>
 
