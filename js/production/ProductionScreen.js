@@ -186,8 +186,8 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                     key={option.value}
                                     onClick={() => setCapacityInvestment(option.value)}
                                     className={`w-full p-4 rounded-lg border-2 transition-all ${capacityInvestment === option.value
-                                            ? 'border-purple-500 bg-purple-50'
-                                            : 'border-gray-200 hover:border-purple-300'
+                                        ? 'border-purple-500 bg-purple-50'
+                                        : 'border-gray-200 hover:border-purple-300'
                                         }`}
                                 >
                                     <div className="flex justify-between items-center">
@@ -222,8 +222,8 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
                         onClick={handleSubmit}
                         disabled={!isValid}
                         className={`w-full py-4 rounded-xl font-bold text-lg transition-all ${isValid
-                                ? 'gradient-bg text-white hover:shadow-2xl transform hover:scale-105'
-                                : 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                            ? 'gradient-bg text-white hover:shadow-2xl transform hover:scale-105'
+                            : 'bg-gray-300 text-gray-500 cursor-not-allowed'
                             }`}
                     >
                         {isValid ? 'Confirm Decision and Continue' : 'Please enter a valid MPS'}
@@ -320,7 +320,7 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                                 Turn {record.turn}
                                             </span>
                                             <span className={`text-sm font-bold ${record.efficiency >= 0.8 ? 'text-green-600' :
-                                                    record.efficiency >= 0.6 ? 'text-yellow-600' : 'text-red-600'
+                                                record.efficiency >= 0.6 ? 'text-yellow-600' : 'text-red-600'
                                                 }`}>
                                                 {(record.efficiency * 100).toFixed(1)}%
                                             </span>

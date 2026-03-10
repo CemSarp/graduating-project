@@ -64,7 +64,7 @@ function ResultsScreen({ gameState, turnResults, onContinue }) {
                             <div className="w-full bg-gray-200 rounded-full h-6">
                                 <div
                                     className={`h-6 rounded-full flex items-center justify-center text-sm text-white font-bold transition-all duration-500 ${efficiency >= 0.8 ? 'bg-green-500' :
-                                            efficiency >= 0.6 ? 'bg-yellow-500' : 'bg-red-500'
+                                        efficiency >= 0.6 ? 'bg-yellow-500' : 'bg-red-500'
                                         }`}
                                     style={{ width: `${efficiency * 100}%` }}
                                 >
@@ -138,7 +138,7 @@ function ResultsScreen({ gameState, turnResults, onContinue }) {
                                 <div className="flex-1 bg-gray-200 rounded-full h-8 relative">
                                     <div
                                         className={`h-8 rounded-full flex items-center justify-end pr-3 transition-all duration-500 ${record.efficiency >= 0.8 ? 'bg-green-500' :
-                                                record.efficiency >= 0.6 ? 'bg-yellow-500' : 'bg-red-500'
+                                            record.efficiency >= 0.6 ? 'bg-yellow-500' : 'bg-red-500'
                                             }`}
                                         style={{ width: `${record.efficiency * 100}%` }}
                                     >

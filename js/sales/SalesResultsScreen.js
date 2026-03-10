@@ -40,11 +40,11 @@ function SalesResultsScreen({ gameState, turnResults, onContinue }) {
                             </div>
 
                             <div className={`p-4 rounded-lg ${forecastError <= forecast * 0.05 ? 'bg-green-50' :
-                                    forecastError <= forecast * 0.10 ? 'bg-yellow-50' : 'bg-red-50'
+                                forecastError <= forecast * 0.10 ? 'bg-yellow-50' : 'bg-red-50'
                                 }`}>
                                 <p className="text-sm text-gray-600 mb-1">Forecast Error:</p>
                                 <p className={`text-3xl font-bold ${forecastError <= forecast * 0.05 ? 'text-green-600' :
-                                        forecastError <= forecast * 0.10 ? 'text-yellow-600' : 'text-red-600'
+                                    forecastError <= forecast * 0.10 ? 'text-yellow-600' : 'text-red-600'
                                     }`}>
                                     {forecastError} units
                                 </p>
@@ -71,7 +71,7 @@ function SalesResultsScreen({ gameState, turnResults, onContinue }) {
                             <div className="w-full bg-gray-200 rounded-full h-6">
                                 <div
                                     className={`h-6 rounded-full flex items-center justify-center text-sm text-white font-bold transition-all duration-500 ${forecastAccuracy >= 0.95 ? 'bg-green-500' :
-                                            forecastAccuracy >= 0.85 ? 'bg-yellow-500' : 'bg-red-500'
+                                        forecastAccuracy >= 0.85 ? 'bg-yellow-500' : 'bg-red-500'
                                         }`}
                                     style={{ width: `${forecastAccuracy * 100}%` }}
                                 >
@@ -191,7 +191,7 @@ function SalesResultsScreen({ gameState, turnResults, onContinue }) {
                                     <div className="flex-1 bg-gray-200 rounded-full h-8 relative">
                                         <div
                                             className={`h-8 rounded-full flex items-center justify-end pr-3 transition-all duration-500 ${record.accuracy >= 0.95 ? 'bg-green-500' :
-                                                    record.accuracy >= 0.85 ? 'bg-yellow-500' : 'bg-red-500'
+                                                record.accuracy >= 0.85 ? 'bg-yellow-500' : 'bg-red-500'
                                                 }`}
                                             style={{ width: `${record.accuracy * 100}%` }}
                                         >

@@ -211,8 +211,8 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                                     [decision.id]: option.value
                                                 })}
                                                 className={`w-full p-2 rounded-lg border-2 transition-all text-left ${strategicChoices[decision.id] === option.value
-                                                        ? 'border-purple-500 bg-purple-50'
-                                                        : 'border-gray-200 hover:border-purple-300'
+                                                    ? 'border-purple-500 bg-purple-50'
+                                                    : 'border-gray-200 hover:border-purple-300'
                                                     }`}
                                             >
                                                 <div className="flex justify-between items-start">
@@ -259,8 +259,8 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
                             <button
                                 onClick={() => setForecastMethod('moving_average')}
                                 className={`w-full p-4 rounded-lg border-2 transition-all ${forecastMethod === 'moving_average'
-                                        ? 'border-purple-500 bg-purple-50'
-                                        : 'border-gray-200 hover:border-purple-300'
+                                    ? 'border-purple-500 bg-purple-50'
+                                    : 'border-gray-200 hover:border-purple-300'
                                     }`}
                             >
                                 <p className="font-bold text-gray-800">Moving Average</p>
@@ -272,8 +272,8 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
                             <button
                                 onClick={() => setForecastMethod('exponential_smoothing')}
                                 className={`w-full p-4 rounded-lg border-2 transition-all ${forecastMethod === 'exponential_smoothing'
-                                        ? 'border-purple-500 bg-purple-50'
-                                        : 'border-gray-200 hover:border-purple-300'
+                                    ? 'border-purple-500 bg-purple-50'
+                                    : 'border-gray-200 hover:border-purple-300'
                                     }`}
                             >
                                 <p className="font-bold text-gray-800">Exponential Smoothing</p>
@@ -390,8 +390,8 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
                         onClick={handleSubmit}
                         disabled={!forecastValue || parseInt(forecastValue) <= 0}
                         className={`w-full py-4 rounded-xl font-bold text-lg transition-all ${forecastValue && parseInt(forecastValue) > 0
-                                ? 'gradient-bg text-white hover:shadow-2xl transform hover:scale-105'
-                                : 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                            ? 'gradient-bg text-white hover:shadow-2xl transform hover:scale-105'
+                            : 'bg-gray-300 text-gray-500 cursor-not-allowed'
                             }`}
                     >
                         {forecastValue && parseInt(forecastValue) > 0
