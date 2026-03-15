@@ -7,8 +7,10 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
     // System-provided production requirement (changes each turn - simulating Sales/Demand role)
     const systemRequirement = gameState.systemRequirement;
 
-    // Current inventory
-    const { boxes, labels, finishedProducts } = gameState.inventory;
+    // Current inventory — read material stock from purchasing inventory
+    const boxes = gameState.purchasing.inventory.boxes;
+    const labels = gameState.purchasing.inventory.labels;
+    const finishedProducts = gameState.inventory.finishedProducts;
     const currentCapacity = gameState.capacity;
 
     // Calculate material requirements (MRP)
@@ -33,10 +35,14 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
     const selectedOption = capacityOptions[capacityInvestment];
     const newCapacity = currentCapacity + selectedOption.increase;
 
+    // Material availability cap
+    const materialCap = Math.min(boxes, labels);
+
     // Validation
     const mpsValue = parseInt(mpsQuantity) || 0;
     const isValid = mpsValue > 0 && mpsValue <= newCapacity;
     const showWarning = mpsValue > currentCapacity && mpsValue <= newCapacity;
+    const showMaterialWarning = mpsValue > materialCap && materialCap > 0;
 
     const handleSubmit = () => {
         if (isValid) {
@@ -172,6 +178,15 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                 ) : (
                                     <p className="text-red-700 font-medium">❌ Insufficient capacity!</p>
                                 )}
+                            </div>
+                        )}
+
+                        {showMaterialWarning && (
+                            <div className="p-4 rounded-lg bg-orange-50 border-2 border-orange-200 mt-2">
+                                <p className="text-orange-700 font-medium">
+                                    📦 Material limit: only {materialCap} boxes/labels available.
+                                    Production will be capped at {materialCap} units.
+                                </p>
                             </div>
                         )}
                     </div>

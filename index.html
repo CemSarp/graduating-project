@@ -11,6 +11,11 @@
     <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
     <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
     <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Firebase SDK (optional — only needed for multiplayer) -->
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+
     <style>
         .gradient-bg {
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
@@ -19,7 +24,13 @@
         .card-shadow {
             box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
         }
+
+        @media print {
+            .no-print { display: none !important; }
+        }
     </style>
+
+    <!-- Firebase is initialized in firebaseConfig.js after FIREBASE_CONFIG is defined -->
 </head>
 
 <body>
@@ -28,12 +39,18 @@
     <!-- Load scripts in dependency order -->
     <!-- 1. Config & Constants (no dependencies) -->
     <script type="text/babel" src="js/config/gameConfig.js"></script>
+    <script type="text/babel" src="js/config/firebaseConfig.js"></script>
 
     <!-- 2. Shared Helpers (depends on config) -->
     <script type="text/babel" src="js/shared/helpers.js"></script>
 
     <!-- 3. Shared Components (depends on config) -->
     <script type="text/babel" src="js/shared/HomeScreen.js"></script>
+    <script type="text/babel" src="js/shared/InvestmentVoteScreen.js"></script>
+    <script type="text/babel" src="js/shared/InfoSidebar.js"></script>
+    <script type="text/babel" src="js/shared/ModeSelectScreen.js"></script>
+    <script type="text/babel" src="js/shared/LobbyScreen.js"></script>
+    <script type="text/babel" src="js/shared/MultiplayerSync.js"></script>
 
     <!-- 4. Logistics Module (TurkeyMap first, then LogisticsScreen) -->
     <script type="text/babel" src="js/logistics/TurkeyMap.js"></script>

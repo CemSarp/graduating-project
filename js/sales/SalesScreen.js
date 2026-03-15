@@ -189,7 +189,7 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
                             Make strategic choices that could impact other departments
                         </p>
                         <p className="text-xs text-purple-600 font-semibold mb-4 italic">
-                            (Display only - for demo purposes)
+                            Decisions affect Production, Logistics, and demand
                         </p>
 
                         <div className="space-y-4">

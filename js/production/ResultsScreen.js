@@ -1,6 +1,6 @@
 // Results Screen
 function ResultsScreen({ gameState, turnResults, onContinue }) {
-    const { mpsQuantity, actualProduction, scrap, efficiency, costs, crisis } = turnResults;
+    const { mpsQuantity, effectiveMPS, materialCap, actualProduction, scrap, efficiency, costs, crisis } = turnResults;
 
     return (
         <div className="min-h-screen bg-gray-50 p-6">
@@ -25,6 +25,22 @@ function ResultsScreen({ gameState, turnResults, onContinue }) {
                     </div>
                 )}
 
+                {/* Material Constraint Warning */}
+                {effectiveMPS !== undefined && effectiveMPS < mpsQuantity && (
+                    <div className="bg-yellow-50 border-2 border-yellow-300 rounded-xl p-6 mb-6">
+                        <div className="flex items-start">
+                            <span className="text-3xl mr-4">📦</span>
+                            <div>
+                                <h3 className="text-xl font-bold text-yellow-700 mb-2">Material Constraint</h3>
+                                <p className="text-yellow-600">
+                                    Planned {mpsQuantity} units but only {materialCap} materials available.
+                                    Production capped at {effectiveMPS} units.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
                     {/* Production Results */}
                     <div className="bg-white rounded-xl card-shadow p-6">
@@ -34,6 +50,9 @@ function ResultsScreen({ gameState, turnResults, onContinue }) {
                             <div className="p-4 bg-blue-50 rounded-lg">
                                 <p className="text-sm text-gray-600 mb-1">Planned Production (MPS):</p>
                                 <p className="text-3xl font-bold text-blue-600">{mpsQuantity}</p>
+                                {effectiveMPS !== undefined && effectiveMPS < mpsQuantity && (
+                                    <p className="text-sm text-yellow-600 mt-1">Effective: {effectiveMPS} (limited by materials)</p>
+                                )}
                             </div>
 
                             <div className="p-4 bg-green-50 rounded-lg">

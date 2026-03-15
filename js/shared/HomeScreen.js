@@ -1,10 +1,25 @@
 // Home Screen Component
-function HomeScreen({ onStartTurn, currentTurn, totalTurns, onGoToLogistics, onGoToSales, onGoToPurchasing, completedModules, onAdvanceTurn }) {
+function HomeScreen({ onStartTurn, currentTurn, totalTurns, onGoToLogistics, onGoToSales, onGoToPurchasing, completedModules, onAdvanceTurn, gameState, gameMode, multiplayerInfo, roomData }) {
     const isSalesDone = completedModules?.sales;
     const isProductionDone = completedModules?.production;
     const isPurchasingDone = completedModules?.purchasing;
     const isLogisticsDone = completedModules?.logistics;
     const allDone = isSalesDone && isProductionDone && isPurchasingDone && isLogisticsDone;
+
+    const isMultiplayer = gameMode === 'multi' && multiplayerInfo;
+    const myRole = isMultiplayer ? multiplayerInfo.role : null;
+
+    // In multiplayer, only allow access to your assigned role
+    const canAccessSales = !isMultiplayer || myRole === 'sales';
+    const canAccessProduction = !isMultiplayer || myRole === 'production';
+    const canAccessPurchasing = !isMultiplayer || myRole === 'purchasing';
+    const canAccessLogistics = !isMultiplayer || myRole === 'logistics';
+
+    // Get player names for submission status in multiplayer
+    const getPlayerForRole = (role) => {
+        if (!isMultiplayer || !roomData || !roomData.players) return null;
+        return Object.values(roomData.players).find(p => p.role === role);
+    };
     return (
         <div className="min-h-screen gradient-bg flex items-center justify-center p-6">
             <div className="bg-white rounded-3xl card-shadow p-12 max-w-2xl w-full">
@@ -23,8 +38,8 @@ function HomeScreen({ onStartTurn, currentTurn, totalTurns, onGoToLogistics, onG
                             <li>🚚 <strong>Logistics:</strong> Design efficient delivery routes (VRP)</li>
                         </ul>
                         <p className="text-sm text-gray-600 italic border-l-4 border-purple-400 pl-4">
-                            NOTE: Each module operates independently.
-                            Your decisions in each role affect only that role's KPIs.
+                            Modules are interconnected: Sales demand drives Production,
+                            Production needs materials from Purchasing, and Logistics delivers finished goods.
                         </p>
                     </div>
 
@@ -38,39 +53,84 @@ function HomeScreen({ onStartTurn, currentTurn, totalTurns, onGoToLogistics, onG
                                 style={{ width: `${(currentTurn / totalTurns) * 100}%` }}
                             ></div>
                         </div>
+                        {gameState && gameState.financials && (
+                            <div className="mt-4 pt-4 border-t border-gray-300">
+                                <div className="flex justify-between items-center">
+                                    <span className="text-gray-600 font-medium">Company Net Worth:</span>
+                                    <span className={`text-2xl font-bold ${gameState.financials.netWorth >= 100000 ? 'text-green-600' : 'text-red-600'}`}>
+                                        ₺{gameState.financials.netWorth.toLocaleString()}
+                                    </span>
+                                </div>
+                                {gameState.investment && gameState.investment.activeInvestment && (
+                                    <div className="mt-2 flex items-center justify-center gap-2 bg-purple-50 rounded-lg px-3 py-2">
+                                        <span>{gameState.investment.activeInvestment.icon}</span>
+                                        <span className="text-sm font-medium text-purple-700">
+                                            {gameState.investment.activeInvestment.name}
+                                        </span>
+                                        <span className="text-xs text-purple-500">
+                                            (until Turn {gameState.investment.activeInvestment.endTurn})
+                                        </span>
+                                    </div>
+                                )}
+                            </div>
+                        )}
                     </div>
 
                     <div className="space-y-4">
                         <button
                             onClick={onGoToSales}
-                            disabled={isSalesDone}
-                            className={`w-full font-bold text-xl px-12 py-4 rounded-full transition-all duration-300 ${isSalesDone ? 'bg-gray-300 text-gray-500 cursor-not-allowed' : 'bg-green-600 text-white hover:bg-green-700 hover:shadow-2xl transform hover:scale-105'}`}
+                            disabled={isSalesDone || !canAccessSales}
+                            className={`w-full font-bold text-xl px-12 py-4 rounded-full transition-all duration-300 ${
+                                isSalesDone ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                                : !canAccessSales ? 'bg-gray-200 text-gray-400 cursor-not-allowed'
+                                : 'bg-green-600 text-white hover:bg-green-700 hover:shadow-2xl transform hover:scale-105'
+                            }`}
                         >
-                            {isSalesDone ? '✅ Sales Forecast Submitted' : '📊 Go to Sales Forecasting Module'}
+                            {isSalesDone ? '✅ Sales Forecast Submitted' : !canAccessSales
+                                ? `📊 Sales ${getPlayerForRole('sales') ? '(' + getPlayerForRole('sales').name + ')' : '(Unassigned)'}`
+                                : '📊 Go to Sales Forecasting Module'}
                         </button>
 
                         <button
                             onClick={onStartTurn}
-                            disabled={isProductionDone}
-                            className={`w-full font-bold text-xl px-12 py-4 rounded-full transition-all duration-300 ${isProductionDone ? 'bg-gray-300 text-gray-500 cursor-not-allowed' : 'gradient-bg text-white hover:shadow-2xl transform hover:scale-105'}`}
+                            disabled={isProductionDone || !canAccessProduction}
+                            className={`w-full font-bold text-xl px-12 py-4 rounded-full transition-all duration-300 ${
+                                isProductionDone ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                                : !canAccessProduction ? 'bg-gray-200 text-gray-400 cursor-not-allowed'
+                                : 'gradient-bg text-white hover:shadow-2xl transform hover:scale-105'
+                            }`}
                         >
-                            {isProductionDone ? '✅ Production Plan Submitted' : '🏭 Go to Production Module'}
+                            {isProductionDone ? '✅ Production Plan Submitted' : !canAccessProduction
+                                ? `🏭 Production ${getPlayerForRole('production') ? '(' + getPlayerForRole('production').name + ')' : '(Unassigned)'}`
+                                : '🏭 Go to Production Module'}
                         </button>
 
                         <button
                             onClick={onGoToPurchasing}
-                            disabled={isPurchasingDone}
-                            className={`w-full font-bold text-xl px-12 py-4 rounded-full transition-all duration-300 ${isPurchasingDone ? 'bg-gray-300 text-gray-500 cursor-not-allowed' : 'bg-orange-600 text-white hover:bg-orange-700 hover:shadow-2xl transform hover:scale-105'}`}
+                            disabled={isPurchasingDone || !canAccessPurchasing}
+                            className={`w-full font-bold text-xl px-12 py-4 rounded-full transition-all duration-300 ${
+                                isPurchasingDone ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                                : !canAccessPurchasing ? 'bg-gray-200 text-gray-400 cursor-not-allowed'
+                                : 'bg-orange-600 text-white hover:bg-orange-700 hover:shadow-2xl transform hover:scale-105'
+                            }`}
                         >
-                            {isPurchasingDone ? '✅ Purchasing Orders Submitted' : '🛒 Go to Purchasing Module'}
+                            {isPurchasingDone ? '✅ Purchasing Orders Submitted' : !canAccessPurchasing
+                                ? `🛒 Purchasing ${getPlayerForRole('purchasing') ? '(' + getPlayerForRole('purchasing').name + ')' : '(Unassigned)'}`
+                                : '🛒 Go to Purchasing Module'}
                         </button>
 
                         <button
                             onClick={onGoToLogistics}
-                            disabled={isLogisticsDone}
-                            className={`w-full font-bold text-xl px-12 py-4 rounded-full transition-all duration-300 ${isLogisticsDone ? 'bg-gray-300 text-gray-500 cursor-not-allowed' : 'bg-blue-600 text-white hover:bg-blue-700 hover:shadow-2xl transform hover:scale-105'}`}
+                            disabled={isLogisticsDone || !canAccessLogistics}
+                            className={`w-full font-bold text-xl px-12 py-4 rounded-full transition-all duration-300 ${
+                                isLogisticsDone ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                                : !canAccessLogistics ? 'bg-gray-200 text-gray-400 cursor-not-allowed'
+                                : 'bg-blue-600 text-white hover:bg-blue-700 hover:shadow-2xl transform hover:scale-105'
+                            }`}
                         >
-                            {isLogisticsDone ? '✅ Logistics Plan Submitted' : '🚚 Go to Logistics Module'}
+                            {isLogisticsDone ? '✅ Logistics Plan Submitted' : !canAccessLogistics
+                                ? `🚚 Logistics ${getPlayerForRole('logistics') ? '(' + getPlayerForRole('logistics').name + ')' : '(Unassigned)'}`
+                                : '🚚 Go to Logistics Module'}
                         </button>
                     </div>
 

@@ -2,7 +2,7 @@ const { useState, useEffect } = React;
 
 // Game Constants
 const GAME_CONFIG = {
-    totalTurns: 6,
+    totalTurns: 20,
     baseCapacity: 1000,
     boxCost: 20,
     labelCost: 5,
@@ -194,7 +194,7 @@ const STRATEGIC_DECISIONS = [
             {
                 value: 'bonus',
                 label: 'Performance Bonus (+₺3,000)',
-                effect: '+10% logistics efficiency (display only)',
+                effect: '+10% logistics efficiency',
                 logisticsImpact: 0.10,
                 cost: 3000
             }
@@ -215,7 +215,7 @@ const STRATEGIC_DECISIONS = [
             {
                 value: 'basic',
                 label: 'Quality Audit (₺2,000)',
-                effect: '-2% production scrap (display only)',
+                effect: '-2% production scrap',
                 scrapReduction: 0.02,
                 cost: 2000
             }
@@ -275,6 +275,32 @@ const initialGameState = {
         upgradeCount: 0,          // how many times upgraded
         activeConstruction: null, // tracked as { type: 'normal'|'large', arrivalTurn: number }
         totalHoldingCost: 0
+    },
+    // Unified financial system tracking all revenue and costs
+    financials: {
+        netWorth: 100000, // Starting capital ₺100,000
+        revenueHistory: [],  // { turn, sales, total }
+        costHistory: [],     // { turn, production, purchasing, logistics, strategic, total }
+        netWorthHistory: [{ turn: 0, netWorth: 100000 }]
+    },
+    // Logistics tracking across turns
+    logistics: {
+        history: [],     // { turn, routeDistance, transportCost, efficiency, customerCount }
+        totalCost: 0
+    },
+    // Chronological crisis log across all roles
+    crisisLog: [],
+    // Production MRP output for purchasing to read
+    productionMRP: {
+        boxesNeeded: 0,
+        labelsNeeded: 0,
+        mpsQuantity: 0
+    },
+    // Investment voting system
+    investment: {
+        activeInvestment: null,  // { id, name, startTurn, endTurn, effects }
+        history: [],             // past investments
+        lastVoteTurn: 0          // last turn voting happened
     }
 };
 
@@ -303,5 +329,55 @@ const CRISIS_SCENARIOS = [
         name: "Box Folding Failure",
         effect: "20% of production goes to scrap",
         scrapIncrease: 0.20
+    }
+];
+
+// Investment Options — available every 4 rounds
+const INVESTMENT_OPTIONS = [
+    {
+        id: 'market_research',
+        name: 'Market Research',
+        description: 'Detailed market analysis reduces demand uncertainty',
+        cost: 25000,
+        duration: 4,
+        icon: '📊',
+        effects: {
+            demandVariabilityReduction: 0.05  // Reduce demand variability from ±15% to ±10%
+        }
+    },
+    {
+        id: 'factory_modernization',
+        name: 'Factory Modernization',
+        description: 'New equipment increases capacity and reduces scrap',
+        cost: 25000,
+        duration: 4,
+        icon: '🏭',
+        effects: {
+            capacityBonus: 200,      // +200 capacity
+            scrapReduction: 0.01     // -1% scrap rate
+        }
+    },
+    {
+        id: 'supplier_partnership',
+        name: 'Supplier Partnership',
+        description: 'Strategic partnership reduces material costs and lead times',
+        cost: 25000,
+        duration: 4,
+        icon: '🤝',
+        effects: {
+            materialCostReduction: 0.15, // -15% material costs
+            leadTimeReduction: 1          // -1 turn lead time (min 1)
+        }
+    },
+    {
+        id: 'fleet_upgrade',
+        name: 'Fleet Upgrade',
+        description: 'Modern vehicles reduce transportation costs',
+        cost: 25000,
+        duration: 4,
+        icon: '🚛',
+        effects: {
+            transportCostReduction: 0.20  // -20% logistics cost
+        }
     }
 ];

@@ -144,7 +144,7 @@ function SalesResultsScreen({ gameState, turnResults, onContinue }) {
                 {/* Strategic Decisions Impact */}
                 <div className="bg-white rounded-xl card-shadow p-6 mb-6">
                     <h3 className="text-lg font-bold text-gray-800 mb-4">
-                        💡 Strategic Decisions Impact (Display Only)
+                        💡 Strategic Decisions Impact
                     </h3>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -168,10 +168,11 @@ function SalesResultsScreen({ gameState, turnResults, onContinue }) {
                         })}
                     </div>
 
-                    <div className="mt-4 p-4 bg-yellow-50 rounded-lg border-l-4 border-yellow-400">
-                        <p className="text-xs text-yellow-800">
-                            <strong>Note:</strong> Strategic decision impacts are shown for demonstration purposes.
-                            In the full simulation, these would affect Production, Logistics, and Purchasing modules.
+                    <div className="mt-4 p-4 bg-green-50 rounded-lg border-l-4 border-green-400">
+                        <p className="text-xs text-green-800">
+                            <strong>Active:</strong> Strategic decisions affect other departments.
+                            Quality investment reduces production scrap. Marketing boosts demand.
+                            Logistics incentive reduces transport costs.
                         </p>
                     </div>
                 </div>

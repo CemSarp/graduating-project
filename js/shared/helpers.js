@@ -58,3 +58,63 @@ function getPriceMultiplier(strategicChoices) {
 
     return selectedOption.priceMultiplier || 1.0;
 }
+
+// Calculate net worth from financials
+function calculateNetWorth(financials) {
+    const totalRevenue = financials.revenueHistory.reduce((sum, r) => sum + r.total, 0);
+    const totalCosts = financials.costHistory.reduce((sum, c) => sum + c.total, 0);
+    return 100000 + totalRevenue - totalCosts; // Starting capital + revenue - costs
+}
+
+// Get demand impact from marketing strategic choice
+function getDemandMultiplier(strategicChoices) {
+    if (!strategicChoices) return 1.0;
+    let multiplier = 1.0;
+
+    // Marketing impact
+    const marketingDecision = STRATEGIC_DECISIONS.find(d => d.id === 'marketing');
+    if (marketingDecision) {
+        const option = marketingDecision.options.find(o => o.value === strategicChoices.marketing);
+        if (option && option.demandImpact) multiplier += option.demandImpact;
+    }
+
+    // Pricing demand impact
+    const pricingDecision = STRATEGIC_DECISIONS.find(d => d.id === 'pricing');
+    if (pricingDecision) {
+        const option = pricingDecision.options.find(o => o.value === strategicChoices.pricing);
+        if (option && option.demandImpact) multiplier += option.demandImpact;
+    }
+
+    return multiplier;
+}
+
+// Get scrap reduction from quality investment
+function getScrapReduction(strategicChoices) {
+    if (!strategicChoices) return 0;
+    const qualityDecision = STRATEGIC_DECISIONS.find(d => d.id === 'quality_investment');
+    if (!qualityDecision) return 0;
+    const option = qualityDecision.options.find(o => o.value === strategicChoices.quality_investment);
+    return (option && option.scrapReduction) || 0;
+}
+
+// Get logistics efficiency bonus from strategic choices
+function getLogisticsBonus(strategicChoices) {
+    if (!strategicChoices) return 0;
+    const logisticsDecision = STRATEGIC_DECISIONS.find(d => d.id === 'logistics_support');
+    if (!logisticsDecision) return 0;
+    const option = logisticsDecision.options.find(o => o.value === strategicChoices.logistics_support);
+    return (option && option.logisticsImpact) || 0;
+}
+
+// Get active investment effects for the current turn
+function getActiveInvestmentEffects(gameState) {
+    const inv = gameState.investment && gameState.investment.activeInvestment;
+    if (!inv) return null;
+    if (gameState.currentTurn >= inv.endTurn) return null; // expired
+    return inv.effects;
+}
+
+// Check if it's time for an investment vote (every 4 turns: after 4, 8, 12, 16)
+function isInvestmentVoteTurn(currentTurn) {
+    return currentTurn > 0 && currentTurn % 4 === 0 && currentTurn < 20;
+}
