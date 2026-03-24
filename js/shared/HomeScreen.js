@@ -80,57 +80,53 @@ function HomeScreen({ onStartTurn, currentTurn, totalTurns, onGoToLogistics, onG
                         <button
                             onClick={onGoToSales}
                             disabled={isSalesDone || !canAccessSales}
-                            className={`w-full font-bold text-xl px-12 py-4 rounded-full transition-all duration-300 ${
-                                isSalesDone ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                            className={`w-full font-bold text-xl px-12 py-4 rounded-full transition-all duration-300 ${isSalesDone ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
                                 : !canAccessSales ? 'bg-gray-200 text-gray-400 cursor-not-allowed'
-                                : 'bg-green-600 text-white hover:bg-green-700 hover:shadow-2xl transform hover:scale-105'
-                            }`}
+                                    : 'bg-green-600 text-white hover:bg-green-700 hover:shadow-2xl transform hover:scale-105'
+                                }`}
                         >
                             {isSalesDone ? '✅ Sales Forecast Submitted' : !canAccessSales
                                 ? `📊 Sales ${getPlayerForRole('sales') ? '(' + getPlayerForRole('sales').name + ')' : '(Unassigned)'}`
-                                : '📊 Go to Sales Forecasting Module'}
+                                : '📊 Sales Manager'}
                         </button>
 
                         <button
                             onClick={onStartTurn}
                             disabled={isProductionDone || !canAccessProduction}
-                            className={`w-full font-bold text-xl px-12 py-4 rounded-full transition-all duration-300 ${
-                                isProductionDone ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                            className={`w-full font-bold text-xl px-12 py-4 rounded-full transition-all duration-300 ${isProductionDone ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
                                 : !canAccessProduction ? 'bg-gray-200 text-gray-400 cursor-not-allowed'
-                                : 'gradient-bg text-white hover:shadow-2xl transform hover:scale-105'
-                            }`}
+                                    : 'gradient-bg text-white hover:shadow-2xl transform hover:scale-105'
+                                }`}
                         >
                             {isProductionDone ? '✅ Production Plan Submitted' : !canAccessProduction
                                 ? `🏭 Production ${getPlayerForRole('production') ? '(' + getPlayerForRole('production').name + ')' : '(Unassigned)'}`
-                                : '🏭 Go to Production Module'}
+                                : '🏭 Production Manager'}
                         </button>
 
                         <button
                             onClick={onGoToPurchasing}
                             disabled={isPurchasingDone || !canAccessPurchasing}
-                            className={`w-full font-bold text-xl px-12 py-4 rounded-full transition-all duration-300 ${
-                                isPurchasingDone ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                            className={`w-full font-bold text-xl px-12 py-4 rounded-full transition-all duration-300 ${isPurchasingDone ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
                                 : !canAccessPurchasing ? 'bg-gray-200 text-gray-400 cursor-not-allowed'
-                                : 'bg-orange-600 text-white hover:bg-orange-700 hover:shadow-2xl transform hover:scale-105'
-                            }`}
+                                    : 'bg-orange-600 text-white hover:bg-orange-700 hover:shadow-2xl transform hover:scale-105'
+                                }`}
                         >
                             {isPurchasingDone ? '✅ Purchasing Orders Submitted' : !canAccessPurchasing
                                 ? `🛒 Purchasing ${getPlayerForRole('purchasing') ? '(' + getPlayerForRole('purchasing').name + ')' : '(Unassigned)'}`
-                                : '🛒 Go to Purchasing Module'}
+                                : '🛒 Purchasing Manager'}
                         </button>
 
                         <button
                             onClick={onGoToLogistics}
                             disabled={isLogisticsDone || !canAccessLogistics}
-                            className={`w-full font-bold text-xl px-12 py-4 rounded-full transition-all duration-300 ${
-                                isLogisticsDone ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                            className={`w-full font-bold text-xl px-12 py-4 rounded-full transition-all duration-300 ${isLogisticsDone ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
                                 : !canAccessLogistics ? 'bg-gray-200 text-gray-400 cursor-not-allowed'
-                                : 'bg-blue-600 text-white hover:bg-blue-700 hover:shadow-2xl transform hover:scale-105'
-                            }`}
+                                    : 'bg-blue-600 text-white hover:bg-blue-700 hover:shadow-2xl transform hover:scale-105'
+                                }`}
                         >
                             {isLogisticsDone ? '✅ Logistics Plan Submitted' : !canAccessLogistics
                                 ? `🚚 Logistics ${getPlayerForRole('logistics') ? '(' + getPlayerForRole('logistics').name + ')' : '(Unassigned)'}`
-                                : '🚚 Go to Logistics Module'}
+                                : '🚚 Logistics Manager'}
                         </button>
                     </div>
 
