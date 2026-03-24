@@ -210,8 +210,12 @@ function PurchasingResultsScreen({ gameState, turnResults, onContinue }) {
                                 <span className="font-bold">{gameState.purchasing.warehouseCapacity} units</span>
                             </div>
                             <div className="flex justify-between p-3 bg-purple-50 rounded-lg">
-                                <span className="text-gray-700">Holding Cost:</span>
-                                <span className="font-bold">₺{gameState.purchasing.holdingCostRate}/unit/turn</span>
+                                <span className="text-gray-700">📦 Box Holding Rate:</span>
+                                <span className="font-bold">₺{(PURCHASING_CONFIG.holdingCostBox || 1.5)}/unit/turn</span>
+                            </div>
+                            <div className="flex justify-between p-3 bg-purple-50 rounded-lg">
+                                <span className="text-gray-700">🏷️ Label Holding Rate:</span>
+                                <span className="font-bold">₺{(PURCHASING_CONFIG.holdingCostLabel || 1.0)}/unit/turn</span>
                             </div>
                             {(gameState.purchasing.upgradeCount || 0) > 0 && (
                                 <div className="flex justify-between p-3 bg-purple-50 rounded-lg">

@@ -308,7 +308,9 @@ function App() {
             if (nextPurchasingState.activeConstruction && nextPurchasingState.activeConstruction.arrivalTurn <= nextTurn) {
                 const upgConfig = PURCHASING_CONFIG.warehouseUpgrades[nextPurchasingState.activeConstruction.type];
                 nextPurchasingState.warehouseCapacity = Math.round(nextPurchasingState.warehouseCapacity * (1 + upgConfig.capacityBoost));
-                nextPurchasingState.holdingCostRate = Math.round(nextPurchasingState.holdingCostRate * (1 - upgConfig.holdingCostReduction) * 100) / 100;
+                // Reduce the per-material holding cost rates in config when construction finishes
+                GameConfig.purchasing.holdingCostBox = Math.round(GameConfig.purchasing.holdingCostBox * (1 - upgConfig.holdingCostReduction) * 100) / 100;
+                GameConfig.purchasing.holdingCostLabel = Math.round(GameConfig.purchasing.holdingCostLabel * (1 - upgConfig.holdingCostReduction) * 100) / 100;
                 nextPurchasingState.upgradeCount = (nextPurchasingState.upgradeCount || 0) + 1;
                 nextPurchasingState.activeConstruction = null; // finished!
             }
@@ -590,7 +592,6 @@ function App() {
 
         // Warehouse Construction (starts building this turn)
         let newWarehouseCapacity = gameState.purchasing.warehouseCapacity;
-        let newHoldingCostRate = gameState.purchasing.holdingCostRate;
         let warehouseUpgradeCost = 0;
         let newActiveConstruction = gameState.purchasing.activeConstruction ? { ...gameState.purchasing.activeConstruction } : null;
 
@@ -603,7 +604,6 @@ function App() {
             };
         }
 
-        const effectiveHoldingCost = newHoldingCostRate;
 
         // Inventory Calculation
         const requirement = gameState.systemRequirement;
@@ -617,10 +617,15 @@ function App() {
         const boxShortage = Math.max(0, requirement - startBoxes);
         const labelShortage = Math.max(0, requirement - startLabels);
 
-        // Holding Cost
-        const totalInventory = newBoxes + newLabels;
-        const holdingCost = Math.round(totalInventory * effectiveHoldingCost);
-        const overCapacity = Math.max(0, totalInventory - newWarehouseCapacity);
+        // Holding Cost — calculated on current (pre-production) inventory only.
+        // Ordered quantities are NOT included (they haven't arrived yet).
+        // Box and label rates are tracked separately.
+        const boxHoldingRate = PURCHASING_CONFIG.holdingCostBox || 1.5;
+        const labelHoldingRate = PURCHASING_CONFIG.holdingCostLabel || 1.0;
+        const boxHoldingCost = Math.round(startBoxes * boxHoldingRate);
+        const labelHoldingCost = Math.round(startLabels * labelHoldingRate);
+        const holdingCost = boxHoldingCost + labelHoldingCost;
+        const overCapacity = Math.max(0, (startBoxes + startLabels) - newWarehouseCapacity);
         const overflowPenalty = Math.round(overCapacity * PURCHASING_CONFIG.overflowPenaltyPerUnit);
         const totalStorageCost = holdingCost + overflowPenalty;
 
@@ -705,7 +710,6 @@ function App() {
                 totalCost: gameState.purchasing.totalCost + grandTotal,
                 pendingOrders: stillPending,
                 warehouseCapacity: newWarehouseCapacity,
-                holdingCostRate: newHoldingCostRate,
                 totalHoldingCost: gameState.purchasing.totalHoldingCost + totalStorageCost,
                 activeConstruction: newActiveConstruction,
                 currentTurn: currentTurn < GAME_CONFIG.totalTurns ? currentTurn : currentTurn

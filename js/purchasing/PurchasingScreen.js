@@ -16,7 +16,6 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
 
     // Current warehouse info
     const warehouseCapacity = gameState.purchasing.warehouseCapacity;
-    const effectiveHoldingCost = gameState.purchasing.holdingCostRate;
 
     // Pending orders arriving this turn
     const arrivingThisTurn = gameState.purchasing.arrivedThisTurn || [];
@@ -64,16 +63,21 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
     const boxShortage = Math.max(0, requirement - effectiveBoxInv);
     const labelShortage = Math.max(0, requirement - effectiveLabelsInv);
 
-    // Holding cost preview
-    const projectedInventory = endingBoxes + endingLabels;
-    const projectedHoldingRate = wantsUpgrade
-        ? Math.round(effectiveHoldingCost * (1 - PURCHASING_CONFIG.warehouseUpgrades[warehouseUpgrade].holdingCostReduction) * 100) / 100
-        : effectiveHoldingCost;
+    // Holding cost preview — based on CURRENT inventory only (not projected post-production)
+    // The upgrade rate reduction only applies after construction finishes, not when it starts.
+    const activeConstruction = gameState.purchasing.activeConstruction;
+    const upgradeJustStarted = wantsUpgrade && !activeConstruction; // starting new construction this turn
+    // Rate does NOT change this turn even if upgrade selected; it changes when construction finishes
+    const boxHoldingRate = PURCHASING_CONFIG.holdingCostBox || 1.5;
+    const labelHoldingRate = PURCHASING_CONFIG.holdingCostLabel || 1.0;
+    const projectedBoxHoldingCost = Math.round(boxInventory * boxHoldingRate);
+    const projectedLabelHoldingCost = Math.round(labelInventory * labelHoldingRate);
+    const projectedHoldingCost = projectedBoxHoldingCost + projectedLabelHoldingCost;
     const projectedCapacity = wantsUpgrade
         ? Math.round(warehouseCapacity * (1 + PURCHASING_CONFIG.warehouseUpgrades[warehouseUpgrade].capacityBoost))
         : warehouseCapacity;
-    const projectedHoldingCost = Math.round(projectedInventory * projectedHoldingRate);
-    const projectedOverflow = Math.max(0, projectedInventory - projectedCapacity);
+    const projectedTotalInv = boxInventory + labelInventory;
+    const projectedOverflow = Math.max(0, projectedTotalInv - warehouseCapacity);
     const projectedOverflowPenalty = Math.round(projectedOverflow * PURCHASING_CONFIG.overflowPenaltyPerUnit);
     const projectedStorageCost = projectedHoldingCost + projectedOverflowPenalty;
 
@@ -209,7 +213,7 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                         ) : null}
                     </div>
 
-                    {/* MRP Calculation */}
+                    {/* MRP Calculation
                     <div className="bg-white rounded-xl card-shadow p-6">
                         <div className="flex justify-between items-center mb-4">
                             <h3 className="text-lg font-bold text-gray-800">🧮 MRP Calculation</h3>
@@ -236,6 +240,7 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                             </div>
                         )}
                     </div>
+                    */}
                 </div>
 
                 {/* Middle Column - Player Input */}
@@ -332,8 +337,12 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                     </div>
                                 )}
                                 <div className="flex justify-between text-gray-500">
-                                    <span>Holding Cost ({projectedInventory} × ₺{projectedHoldingRate}):</span>
-                                    <span className="font-bold">₺{projectedHoldingCost.toLocaleString()}</span>
+                                    <span>Box Holding Cost ({boxInventory.toLocaleString()} × ₺{boxHoldingRate}):</span>
+                                    <span className="font-bold">₺{projectedBoxHoldingCost.toLocaleString()}</span>
+                                </div>
+                                <div className="flex justify-between text-gray-500">
+                                    <span>Label Holding Cost ({labelInventory.toLocaleString()} × ₺{labelHoldingRate}):</span>
+                                    <span className="font-bold">₺{projectedLabelHoldingCost.toLocaleString()}</span>
                                 </div>
                                 {projectedOverflow > 0 && (
                                     <div className="flex justify-between text-red-600">
@@ -441,8 +450,12 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                 <span className="font-bold">{warehouseCapacity} units</span>
                             </div>
                             <div className="flex justify-between text-sm mb-1">
-                                <span className="text-gray-600">Holding Cost:</span>
-                                <span className="font-bold">₺{effectiveHoldingCost}/unit/turn</span>
+                                <span className="text-gray-600">📦 Box Holding Rate:</span>
+                                <span className="font-bold">₺{boxHoldingRate}/unit/turn</span>
+                            </div>
+                            <div className="flex justify-between text-sm mb-1">
+                                <span className="text-gray-600">🏷️ Label Holding Rate:</span>
+                                <span className="font-bold">₺{labelHoldingRate}/unit/turn</span>
                             </div>
                             <div className="flex justify-between text-sm mb-1">
                                 <span className="text-gray-600">Current Stock:</span>
@@ -485,9 +498,18 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                                             🚧 Takes {upgConfig.constructionTurns} turns to build
                                                         </p>
                                                         {isSelected && (
-                                                            <p className="text-xs text-purple-600 mt-1">
-                                                                → {Math.round(warehouseCapacity * (1 + upgConfig.capacityBoost))} cap, ₺{(Math.round(effectiveHoldingCost * (1 - upgConfig.holdingCostReduction) * 100) / 100)}/unit
-                                                            </p>
+                                                            <div className="mt-1 space-y-0.5">
+                                                                <p className="text-xs text-gray-500">After completion:</p>
+                                                                <p className="text-xs text-purple-600">
+                                                                    📦 Box rate: ₺{(Math.round(boxHoldingRate * (1 - upgConfig.holdingCostReduction) * 100) / 100)}/unit
+                                                                </p>
+                                                                <p className="text-xs text-purple-600">
+                                                                    🏷️ Label rate: ₺{(Math.round(labelHoldingRate * (1 - upgConfig.holdingCostReduction) * 100) / 100)}/unit
+                                                                </p>
+                                                                <p className="text-xs text-purple-600">
+                                                                    🏭 New capacity: {Math.round(warehouseCapacity * (1 + upgConfig.capacityBoost))} units
+                                                                </p>
+                                                            </div>
                                                         )}
                                                     </div>
                                                     <span className="text-sm font-bold text-purple-600">₺{upgConfig.cost.toLocaleString()}</span>
