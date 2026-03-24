@@ -127,7 +127,7 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
 
                     {/* Current Inventory */}
                     <div className="bg-white rounded-xl card-shadow p-6">
-                        <h3 className="text-lg font-bold text-gray-800 mb-4">📦 Current Inventory</h3>
+                        <h3 className="text-lg font-bold text-gray-800 mb-4">📦 Raw Material Inventory</h3>
                         <div className="space-y-3">
                             <div className="flex justify-between items-center p-3 bg-amber-50 rounded-lg">
                                 <span className="text-gray-700">📦 Boxes:</span>
@@ -137,12 +137,19 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                 <span className="text-gray-700">🏷️ Labels:</span>
                                 <span className="font-bold text-blue-700">{labels} units</span>
                             </div>
+                        </div>
+                    </div>
+
+                    <div className="bg-white rounded-xl card-shadow p-6">
+                        <h3 className="text-lg font-bold text-gray-800 mb-4">📦 Finished Product Inventory</h3>
+                        <div className="space-y-3">
                             <div className="flex justify-between items-center p-3 bg-green-50 rounded-lg">
                                 <span className="text-gray-700">✅ Finished Products:</span>
                                 <span className="font-bold text-green-700">{finishedProducts} units</span>
                             </div>
                         </div>
                     </div>
+
                 </div>
 
                 {/* Middle Column - Decision Inputs */}
