@@ -149,8 +149,8 @@ function OverviewPanel({ gameState }) {
 }
 
 function InventoryPanel({ gameState }) {
-    const boxes = gameState.purchasing.inventory.boxes;
-    const labels = gameState.purchasing.inventory.labels;
+    const boxes = gameState.inventory.boxes;
+    const labels = gameState.inventory.labels;
     const finished = gameState.inventory.finishedProducts;
     const warehouseCap = gameState.purchasing.warehouseCapacity;
     const totalMaterials = boxes + labels;

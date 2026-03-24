@@ -43,7 +43,7 @@ const SALES_CONFIG = {
 // Purchasing Configuration
 const PURCHASING_CONFIG = {
     orderingCost: 100, // Cost per order
-    budgetLimit: 10000, // Initial budget per turn
+    budgetLimit: 10000, // Minimum budget per turn; actual budget is dynamic (25% of net worth)
     holdingCostPerUnit: 3, // ₺3 per unit per turn (starting rate)
     overflowPenaltyPerUnit: 5, // ₺5 extra per unit over warehouse capacity
     calculateEOQ: (demand, holdingCost) => {
@@ -227,10 +227,11 @@ const STRATEGIC_DECISIONS = [
 const initialGameState = {
     currentTurn: 1,
     capacity: 1000,
+    // Centralized inventory acts as the single source of truth for all materials.
     inventory: {
-        boxes: 500,
-        labels: 500,
-        finishedProducts: 200
+        boxes: 2000,
+        labels: 2000,
+        finishedProducts: 1000
     },
     systemRequirement: 2000, // Variable demand target (simulating Sales role)
     // Track which roles have submitted their decisions this turn
@@ -262,10 +263,6 @@ const initialGameState = {
     },
     purchasing: {
         currentTurn: 1,
-        inventory: {
-            boxes: 500,
-            labels: 500
-        },
         budget: 10000,
         history: [],
         totalCost: 0,

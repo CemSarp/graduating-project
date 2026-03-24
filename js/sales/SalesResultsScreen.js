@@ -4,6 +4,8 @@ function SalesResultsScreen({ gameState, turnResults, onContinue }) {
         forecast,
         forecastMethod,
         actualDemand,
+        unitsSold,
+        lostSales,
         forecastError,
         forecastAccuracy,
         revenue,
@@ -132,13 +134,31 @@ function SalesResultsScreen({ gameState, turnResults, onContinue }) {
                                 ₺{(revenue - strategicCosts).toLocaleString()}
                             </p>
                         </div>
-                        <div className="p-4 bg-purple-50 rounded-lg text-center border-2 border-purple-300">
+                        <div className="p-4 bg-purple-50 rounded-lg text-center border-2 border-purple-300 relative group">
                             <p className="text-xs text-gray-600 mb-1">Units Sold</p>
                             <p className="text-xl font-bold text-purple-700">
-                                {actualDemand}
+                                {unitsSold.toLocaleString()}
                             </p>
+                            <div className="absolute top-0 right-0 p-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                                <span className="text-[10px] text-gray-500 bg-white px-2 py-1 rounded shadow">
+                                    of {actualDemand.toLocaleString()} demand
+                                </span>
+                            </div>
                         </div>
                     </div>
+
+                    {/* Lost Sales Warning */}
+                    {lostSales > 0 && (
+                        <div className="mt-4 p-4 bg-red-100 border-l-4 border-red-500 rounded-r-lg flex items-start gap-3">
+                            <span className="text-2xl">⚠️</span>
+                            <div>
+                                <h4 className="text-red-800 font-bold text-sm">Lost Sales Alert</h4>
+                                <p className="text-red-700 text-xs">
+                                    You failed to meet market demand! You lost out on selling {lostSales.toLocaleString()} units because you ran out of finished products in your inventory.
+                                </p>
+                            </div>
+                        </div>
+                    )}
                 </div>
 
                 {/* Strategic Decisions Impact */}

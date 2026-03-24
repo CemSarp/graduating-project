@@ -136,9 +136,9 @@ function App() {
             if (crisis.productionCancel) productionCancelled = true;
         }
 
-        // Cap production by available materials from purchasing inventory
-        const availableBoxes = gameState.purchasing.inventory.boxes;
-        const availableLabels = gameState.purchasing.inventory.labels;
+        // Cap production by available materials from centralized inventory
+        const availableBoxes = gameState.inventory.boxes;
+        const availableLabels = gameState.inventory.labels;
         const materialCap = Math.min(availableBoxes, availableLabels);
         const effectiveMPS = Math.min(mpsQuantity, materialCap);
 
@@ -182,18 +182,14 @@ function App() {
             crisis
         };
 
-        // Consume materials from purchasing inventory
+        // Consume materials from centralized inventory
         const consumedBoxes = effectiveMPS;
         const consumedLabels = effectiveMPS;
-        const newPurchasingInventory = {
-            boxes: Math.max(0, availableBoxes - consumedBoxes),
-            labels: Math.max(0, availableLabels - consumedLabels)
-        };
 
         const newInventory = {
             ...gameState.inventory,
-            boxes: newPurchasingInventory.boxes,
-            labels: newPurchasingInventory.labels,
+            boxes: Math.max(0, availableBoxes - consumedBoxes),
+            labels: Math.max(0, availableLabels - consumedLabels),
             finishedProducts: gameState.inventory.finishedProducts + actualProduction
         };
 
@@ -247,8 +243,7 @@ function App() {
             capacity: newCapacity,
             inventory: newInventory,
             purchasing: {
-                ...gameState.purchasing,
-                inventory: newPurchasingInventory
+                ...gameState.purchasing
             },
             history: newHistory,
             totalCost: gameState.totalCost + totalCost,
@@ -278,6 +273,37 @@ function App() {
             const nextTurn = gameState.currentTurn + 1;
             let nextPurchasingState = { ...gameState.purchasing, currentTurn: nextTurn };
 
+            // Dynamic budget: 25% of company net worth or 10k minimum
+            nextPurchasingState.budget = Math.max(
+                GAME_CONFIG.budgetLimit || 10000,
+                Math.floor(gameState.financials.netWorth * 0.25)
+            );
+
+            // Process arriving materials
+            let newlyArrived = [];
+            let stillPending = [];
+            let boxesArrived = 0;
+            let labelsArrived = 0;
+
+            for (const order of nextPurchasingState.pendingOrders || []) {
+                if (order.arrivalTurn <= nextTurn) {
+                    boxesArrived += order.boxes;
+                    labelsArrived += order.labels;
+                    newlyArrived.push(order);
+                } else {
+                    stillPending.push(order);
+                }
+            }
+
+            const nextInventoryState = {
+                ...gameState.inventory,
+                boxes: gameState.inventory.boxes + boxesArrived,
+                labels: gameState.inventory.labels + labelsArrived
+            };
+
+            nextPurchasingState.pendingOrders = stillPending;
+            nextPurchasingState.arrivedThisTurn = newlyArrived; // To display in UI
+
             // Check if any warehouse construction finishes at the start of next turn
             if (nextPurchasingState.activeConstruction && nextPurchasingState.activeConstruction.arrivalTurn <= nextTurn) {
                 const upgConfig = PURCHASING_CONFIG.warehouseUpgrades[nextPurchasingState.activeConstruction.type];
@@ -297,6 +323,7 @@ function App() {
             setGameState({
                 ...gameState,
                 currentTurn: nextTurn,
+                inventory: nextInventoryState,
                 purchasing: nextPurchasingState,
                 investment: nextInvestment,
                 completedModules: { sales: false, production: false, purchasing: false, logistics: false }
@@ -379,13 +406,21 @@ function App() {
     const handleSalesDecision = (decision) => {
         const { forecast, forecastMethod, strategicChoices } = decision;
 
+        // Calculate actual market baseline un-influenced by user forecast
+        const demandHistory = gameState.salesData.demandHistory;
+        const lastDemandRecord = demandHistory[demandHistory.length - 1];
+        const lastDemand = lastDemandRecord ? lastDemandRecord.demand : 1800;
+        const expectedDemand = lastDemand * (1 + SALES_CONFIG.marketGrowthRate);
+
         // Apply demand multiplier from marketing/pricing decisions
         const demandMultiplier = getDemandMultiplier(strategicChoices);
         // Market Research investment reduces demand variability
         const investmentEffects = getActiveInvestmentEffects(gameState);
         const variabilityReduction = (investmentEffects && investmentEffects.demandVariabilityReduction) || 0;
         const effectiveVariability = Math.max(0.05, SALES_CONFIG.demandVariability - variabilityReduction);
-        const baseDemand = generateActualDemand(forecast, effectiveVariability);
+        
+        // True actual demand is unbiased by human forecast
+        const baseDemand = generateActualDemand(expectedDemand, effectiveVariability);
         const actualDemand = Math.round(baseDemand * demandMultiplier);
 
         const forecastError = Math.abs(actualDemand - forecast);
@@ -393,13 +428,22 @@ function App() {
 
         const priceMultiplier = getPriceMultiplier(strategicChoices);
         const unitPrice = SALES_CONFIG.basePrice * priceMultiplier;
-        const revenue = actualDemand * unitPrice;
+
+        // Inventory Constraint: cannot sell more than what is available
+        const availableFinishedProducts = gameState.inventory.finishedProducts;
+        const unitsSold = Math.min(actualDemand, availableFinishedProducts);
+        const lostSales = actualDemand - unitsSold;
+
+        // Revenue derived only from units physically sold
+        const revenue = unitsSold * unitPrice;
         const strategicCosts = getTotalStrategicCost(strategicChoices);
 
         const results = {
             forecast,
             forecastMethod,
             actualDemand,
+            unitsSold,
+            lostSales,
             forecastError,
             forecastAccuracy,
             revenue,
@@ -460,8 +504,14 @@ function App() {
         const newNetWorth = calculateNetWorth({ ...gameState.financials, revenueHistory: newRevenueHistory, costHistory: newCostHistory });
         const newNetWorthHistory = [...gameState.financials.netWorthHistory.filter(n => n.turn !== gameState.currentTurn), { turn: gameState.currentTurn, netWorth: newNetWorth }];
 
+        const newInventory = {
+            ...gameState.inventory,
+            finishedProducts: gameState.inventory.finishedProducts - unitsSold
+        };
+
         setGameState({
             ...gameState,
+            inventory: newInventory,
             salesData: updatedSalesData,
             systemRequirement: actualDemand,
             completedModules: { ...gameState.completedModules, sales: true },
@@ -534,21 +584,9 @@ function App() {
             });
         }
 
-        // Receive arriving orders (arrivalTurn <= currentTurn)
-        let arrivedBoxes = 0;
-        let arrivedLabels = 0;
-        const arrivedOrders = [];
-        const stillPending = [];
-
-        for (const order of newPendingOrders) {
-            if (order.arrivalTurn <= currentTurn) {
-                arrivedBoxes += order.boxes;
-                arrivedLabels += order.labels;
-                arrivedOrders.push(order);
-            } else {
-                stillPending.push(order);
-            }
-        }
+        // Receiving orders is now handled in handleAdvanceTurn
+        const arrivedOrders = gameState.purchasing.arrivedThisTurn || [];
+        const stillPending = newPendingOrders; // already filtered + new orders
 
         // Warehouse Construction (starts building this turn)
         let newWarehouseCapacity = gameState.purchasing.warehouseCapacity;
@@ -569,8 +607,10 @@ function App() {
 
         // Inventory Calculation
         const requirement = gameState.systemRequirement;
-        const startBoxes = gameState.purchasing.inventory.boxes + arrivedBoxes;
-        const startLabels = gameState.purchasing.inventory.labels + arrivedLabels;
+        const startBoxes = gameState.inventory.boxes;
+        const startLabels = gameState.inventory.labels;
+        
+        // Projection for holding cost (Production consumes stock, we just project here)
         const newBoxes = Math.max(0, startBoxes - requirement);
         const newLabels = Math.max(0, startLabels - requirement);
 
@@ -660,10 +700,6 @@ function App() {
             ...gameState,
             purchasing: {
                 ...gameState.purchasing,
-                inventory: {
-                    boxes: newBoxes,
-                    labels: newLabels
-                },
                 budget: gameState.purchasing.budget - grandTotal,
                 history: newHistory,
                 totalCost: gameState.purchasing.totalCost + grandTotal,

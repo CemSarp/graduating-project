@@ -7,9 +7,9 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
     // System-provided production requirement (changes each turn - simulating Sales/Demand role)
     const systemRequirement = gameState.systemRequirement;
 
-    // Current inventory — read material stock from purchasing inventory
-    const boxes = gameState.purchasing.inventory.boxes;
-    const labels = gameState.purchasing.inventory.labels;
+    // Current inventory — read material stock from centralized inventory
+    const boxes = gameState.inventory.boxes;
+    const labels = gameState.inventory.labels;
     const finishedProducts = gameState.inventory.finishedProducts;
     const currentCapacity = gameState.capacity;
 

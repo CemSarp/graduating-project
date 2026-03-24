@@ -7,7 +7,7 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
     const [warehouseUpgrade, setWarehouseUpgrade] = useState(null); // null = no upgrade this turn
 
     const currentTurn = gameState.purchasing.currentTurn;
-    const { boxes: boxInventory, labels: labelInventory } = gameState.purchasing.inventory;
+    const { boxes: boxInventory, labels: labelInventory } = gameState.inventory;
     const budget = gameState.purchasing.budget;
     const pendingOrders = gameState.purchasing.pendingOrders || [];
 
@@ -19,10 +19,10 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
     const effectiveHoldingCost = gameState.purchasing.holdingCostRate;
 
     // Pending orders arriving this turn
-    const arrivingThisTurn = pendingOrders.filter(o => o.arrivalTurn <= currentTurn);
+    const arrivingThisTurn = gameState.purchasing.arrivedThisTurn || [];
     const arrivingBoxes = arrivingThisTurn.reduce((sum, o) => sum + o.boxes, 0);
     const arrivingLabels = arrivingThisTurn.reduce((sum, o) => sum + o.labels, 0);
-    const futureOrders = pendingOrders.filter(o => o.arrivalTurn > currentTurn);
+    const futureOrders = pendingOrders; // handleAdvanceTurn already filtered arrived orders
 
     // Helper to get supplier details
     const getSupplier = (id) => SUPPLIERS.find(s => s.id === parseInt(id));
@@ -54,9 +54,9 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
     const boxQty = parseInt(boxOrder.quantity) || 0;
     const labelQty = parseInt(labelOrder.quantity) || 0;
 
-    // Effective inventory after receiving arriving orders
-    const effectiveBoxInv = boxInventory + arrivingBoxes;
-    const effectiveLabelsInv = labelInventory + arrivingLabels;
+    // Effective inventory (already includes arriving orders processed at turn start)
+    const effectiveBoxInv = boxInventory;
+    const effectiveLabelsInv = labelInventory;
 
     const endingBoxes = Math.max(0, effectiveBoxInv - requirement);
     const endingLabels = Math.max(0, effectiveLabelsInv - requirement);
@@ -165,7 +165,7 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                         {/* Arriving this turn */}
                         {arrivingThisTurn.length > 0 && (
                             <div className="mb-4">
-                                <p className="text-sm font-bold text-green-700 mb-2">✅ Arriving This Turn:</p>
+                                <p className="text-sm font-bold text-green-700 mb-2">✅ Arrived This Turn:</p>
                                 <div className="space-y-2">
                                     {arrivingThisTurn.map((order, i) => (
                                         <div key={`arr-${i}`} className="p-3 bg-green-50 rounded-lg border border-green-200 text-sm">

@@ -111,6 +111,22 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
                             </div>
                         </div>
                     </div>
+
+                    {/* Warehouse Status */}
+                    <div className="bg-white rounded-xl card-shadow p-6">
+                        <h3 className="text-lg font-bold text-gray-800 mb-4">
+                            🏢 Warehouse Status
+                        </h3>
+                        <div className="p-4 bg-green-50 rounded-lg">
+                            <p className="text-sm text-gray-600 mb-1">Available Finished Products:</p>
+                            <p className="text-3xl font-bold text-green-600">
+                                {gameState.inventory.finishedProducts.toLocaleString()} units
+                            </p>
+                        </div>
+                        <p className="text-xs text-gray-500 mt-3 italic">
+                            You cannot sell more than what is currently in your warehouse.
+                        </p>
+                    </div>
                 </div>
 
                 {/* Middle Column - Demand Trend & Strategic Decisions */}

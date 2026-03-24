@@ -18,10 +18,10 @@ function calculateExponentialSmoothing(demandHistory, alpha = 0.3) {
     return Math.round(forecast);
 }
 
-// Generate actual demand with randomness
-function generateActualDemand(forecast, variability = 0.15) {
+// Generate actual demand with randomness (based on baseline market size)
+function generateActualDemand(baseDemand, variability = 0.15) {
     const randomFactor = 1 + (Math.random() * 2 - 1) * variability; // ±15%
-    return Math.round(forecast * randomFactor);
+    return Math.round(baseDemand * randomFactor);
 }
 
 // Calculate forecast accuracy KPI
