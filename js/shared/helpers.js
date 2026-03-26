@@ -1,8 +1,10 @@
 // Helper Functions for Sales Forecasting
 
 // Calculate Moving Average forecast
-function calculateMovingAverage(demandHistory) {
-    const recentDemands = demandHistory.slice(-3).map(d => d.demand);
+function calculateMovingAverage(demandHistory, periods = 3) {
+    const p = Math.min(periods, demandHistory.length);
+    if (p === 0) return 0;
+    const recentDemands = demandHistory.slice(-p).map(d => d.demand);
     const sum = recentDemands.reduce((a, b) => a + b, 0);
     return Math.round(sum / recentDemands.length);
 }
@@ -16,6 +18,33 @@ function calculateExponentialSmoothing(demandHistory, alpha = 0.3) {
         forecast = alpha * demandHistory[i].demand + (1 - alpha) * forecast;
     }
     return Math.round(forecast);
+}
+
+// Calculate the expected baseline demand based on linear regression of history
+function calculateTrendForecast(demandHistory) {
+    if (!demandHistory || demandHistory.length === 0) return 1800;
+    if (demandHistory.length === 1) return demandHistory[0].demand;
+    
+    const n = demandHistory.length;
+    let sumX = 0, sumY = 0, sumXY = 0, sumX2 = 0;
+    
+    // We normalize X to 1...N
+    demandHistory.forEach((record, idx) => {
+        const x = idx + 1;
+        const y = record.demand;
+        sumX += x;
+        sumY += y;
+        sumXY += x * y;
+        sumX2 += x * x;
+    });
+    
+    // Linear regression formula
+    const slope = (n * sumXY - sumX * sumY) / (n * sumX2 - sumX * sumX);
+    const intercept = (sumY - slope * sumX) / n;
+    
+    // Predict next period (x = n + 1)
+    const nextDemand = slope * (n + 1) + intercept;
+    return Math.max(0, Math.round(nextDemand));
 }
 
 // Generate actual demand with randomness (based on baseline market size)
@@ -48,15 +77,11 @@ function getTotalStrategicCost(strategicChoices) {
 
 // Get price multiplier from pricing strategy
 function getPriceMultiplier(strategicChoices) {
-    const pricingDecision = STRATEGIC_DECISIONS.find(d => d.id === 'pricing');
-    if (!pricingDecision) return 1.0;
-
-    const selectedOption = pricingDecision.options.find(
-        o => o.value === strategicChoices.pricing
-    );
-    if (!selectedOption) return 1.0;
-
-    return selectedOption.priceMultiplier || 1.0;
+    if (!strategicChoices || !strategicChoices.overall_strategy) return 1.0;
+    const decision = STRATEGIC_DECISIONS.find(d => d.id === 'overall_strategy');
+    if (!decision) return 1.0;
+    const option = decision.options.find(o => o.value === strategicChoices.overall_strategy);
+    return (option && option.priceMultiplier) || 1.0;
 }
 
 // Calculate net worth from financials
@@ -68,41 +93,28 @@ function calculateNetWorth(financials) {
 
 // Get demand impact from marketing strategic choice
 function getDemandMultiplier(strategicChoices) {
-    if (!strategicChoices) return 1.0;
-    let multiplier = 1.0;
-
-    // Marketing impact
-    const marketingDecision = STRATEGIC_DECISIONS.find(d => d.id === 'marketing');
-    if (marketingDecision) {
-        const option = marketingDecision.options.find(o => o.value === strategicChoices.marketing);
-        if (option && option.demandImpact) multiplier += option.demandImpact;
-    }
-
-    // Pricing demand impact
-    const pricingDecision = STRATEGIC_DECISIONS.find(d => d.id === 'pricing');
-    if (pricingDecision) {
-        const option = pricingDecision.options.find(o => o.value === strategicChoices.pricing);
-        if (option && option.demandImpact) multiplier += option.demandImpact;
-    }
-
-    return multiplier;
+    if (!strategicChoices || !strategicChoices.overall_strategy) return 1.0;
+    const decision = STRATEGIC_DECISIONS.find(d => d.id === 'overall_strategy');
+    if (!decision) return 1.0;
+    const option = decision.options.find(o => o.value === strategicChoices.overall_strategy);
+    return 1.0 + ((option && option.demandImpact) || 0);
 }
 
 // Get scrap reduction from quality investment
 function getScrapReduction(strategicChoices) {
-    if (!strategicChoices) return 0;
-    const qualityDecision = STRATEGIC_DECISIONS.find(d => d.id === 'quality_investment');
-    if (!qualityDecision) return 0;
-    const option = qualityDecision.options.find(o => o.value === strategicChoices.quality_investment);
+    if (!strategicChoices || !strategicChoices.overall_strategy) return 0;
+    const decision = STRATEGIC_DECISIONS.find(d => d.id === 'overall_strategy');
+    if (!decision) return 0;
+    const option = decision.options.find(o => o.value === strategicChoices.overall_strategy);
     return (option && option.scrapReduction) || 0;
 }
 
 // Get logistics efficiency bonus from strategic choices
 function getLogisticsBonus(strategicChoices) {
-    if (!strategicChoices) return 0;
-    const logisticsDecision = STRATEGIC_DECISIONS.find(d => d.id === 'logistics_support');
-    if (!logisticsDecision) return 0;
-    const option = logisticsDecision.options.find(o => o.value === strategicChoices.logistics_support);
+    if (!strategicChoices || !strategicChoices.overall_strategy) return 0;
+    const decision = STRATEGIC_DECISIONS.find(d => d.id === 'overall_strategy');
+    if (!decision) return 0;
+    const option = decision.options.find(o => o.value === strategicChoices.overall_strategy);
     return (option && option.logisticsImpact) || 0;
 }
 

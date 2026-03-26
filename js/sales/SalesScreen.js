@@ -3,29 +3,26 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
     const [forecastValue, setForecastValue] = useState('');
     const [forecastMethod, setForecastMethod] = useState('moving_average');
     const [strategicChoices, setStrategicChoices] = useState({
-        marketing: 'none',
-        pricing: 'standard',
-        logistics_support: 'none',
-        quality_investment: 'none'
+        overall_strategy: 'none'
     });
+    const [movingAveragePeriods, setMovingAveragePeriods] = useState(3);
+    const [smoothingAlpha, setSmoothingAlpha] = useState(SALES_CONFIG.smoothingAlpha);
     const [showMethodDetails, setShowMethodDetails] = useState(false);
+    const [historyCollapsed, setHistoryCollapsed] = useState(true);
 
     // Safety check: ensure salesData exists with all required properties
     const salesData = (gameState && gameState.salesData) || {
         demandHistory: SALES_CONFIG.initialDemandHistory,
         forecastHistory: [],
         strategicDecisions: {
-            marketing: 'none',
-            pricing: 'standard',
-            logistics_support: 'none',
-            quality_investment: 'none'
+            overall_strategy: 'none'
         }
     };
 
     // Calculate suggested forecast based on method
     const suggestedForecast = forecastMethod === 'moving_average'
-        ? calculateMovingAverage(salesData.demandHistory)
-        : calculateExponentialSmoothing(salesData.demandHistory, SALES_CONFIG.smoothingAlpha);
+        ? calculateMovingAverage(salesData.demandHistory, movingAveragePeriods)
+        : calculateExponentialSmoothing(salesData.demandHistory, smoothingAlpha);
 
     // Calculate total strategic cost
     const totalStrategicCost = getTotalStrategicCost(strategicChoices);
@@ -71,11 +68,19 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
                 <div className="space-y-6">
                     {/* Historical Demand Data */}
                     <div className="bg-white rounded-xl card-shadow p-6">
-                        <h3 className="text-lg font-bold text-gray-800 mb-4">
-                            📊 Historical Demand Data
-                        </h3>
+                        <div className="flex justify-between items-center mb-4">
+                            <h3 className="text-lg font-bold text-gray-800">
+                                📊 Historical Demand Data
+                            </h3>
+                            <button
+                                onClick={() => setHistoryCollapsed(!historyCollapsed)}
+                                className="text-blue-600 text-sm font-medium hover:underline"
+                            >
+                                {historyCollapsed ? 'Show All' : 'Show Less'}
+                            </button>
+                        </div>
                         <div className="space-y-3">
-                            {salesData.demandHistory.map((record, index) => (
+                            {(historyCollapsed ? salesData.demandHistory.slice(-3) : salesData.demandHistory).map((record, index) => (
                                 <div key={index} className="p-3 bg-blue-50 rounded-lg">
                                     <div className="flex justify-between">
                                         <span className="text-gray-600">Turn {record.turn}:</span>
@@ -99,7 +104,7 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
                         <div className="space-y-2 text-sm">
                             <div className="flex justify-between p-2 bg-gray-50 rounded">
                                 <span className="text-gray-600">Market Growth Rate:</span>
-                                <span className="font-bold text-green-600">+5% per turn</span>
+                                <span className="font-bold text-green-600">+{SALES_CONFIG.marketGrowthRate * 100}% per turn</span>
                             </div>
                             <div className="flex justify-between p-2 bg-gray-50 rounded">
                                 <span className="text-gray-600">Base Price:</span>
@@ -137,18 +142,18 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
                             📈 Demand Trend
                         </h3>
 
-                        <div className="flex items-end justify-around h-48 bg-gray-50 rounded-lg p-4">
+                        <div className="flex items-end justify-around h-80 bg-gray-50 rounded-lg p-4 overflow-x-auto whitespace-nowrap">
                             {salesData.demandHistory.map((record, index) => {
                                 const forecastNum = parseInt(forecastValue) || 0;
-                                const allValues = [...salesData.demandHistory.map(r => r.demand), forecastNum].filter(v => v > 0);
+                                const allValues = [...salesData.demandHistory.map(r => r.demand), forecastNum, suggestedForecast].filter(v => v > 0);
                                 const minDemand = Math.min(...allValues);
                                 const maxDemand = Math.max(...allValues);
 
-                                // Use fixed pixel heights for better visibility (100-160px range)
+                                // Use fixed pixel heights for better visibility (120-240px range for h-80)
                                 const range = maxDemand - minDemand;
                                 const heightPx = range > 0
-                                    ? 100 + ((record.demand - minDemand) / range) * 60
-                                    : 130;
+                                    ? 120 + ((record.demand - minDemand) / range) * 120
+                                    : 180;
 
                                 return (
                                     <div className="flex flex-col items-center" key={index}>
@@ -156,7 +161,7 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                             {record.demand}
                                         </div>
                                         <div
-                                            className="w-16 bg-gradient-to-t from-blue-500 to-blue-300 rounded-t transition-all duration-300"
+                                            className="w-8 sm:w-10 md:w-12 mx-1 bg-gradient-to-t from-blue-500 to-blue-300 rounded-t transition-all duration-300"
                                             style={{ height: `${heightPx}px` }}
                                         ></div>
                                         <div className="text-xs text-gray-500 mt-2">
@@ -166,6 +171,32 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                 );
                             })}
 
+                            {/* Suggested Forecast bar */}
+                            <div className="flex flex-col items-center opacity-70">
+                                <div className="text-xs font-bold text-green-700 mb-1">
+                                    {suggestedForecast}
+                                </div>
+                                <div
+                                    className="w-8 sm:w-10 md:w-12 mx-1 bg-gradient-to-t from-green-400 to-green-200 rounded-t border-2 border-dotted border-green-500 transition-all duration-300"
+                                    style={{
+                                        height: `${(() => {
+                                            const forecastNum = parseInt(forecastValue) || 0;
+                                            const allValues = [...salesData.demandHistory.map(r => r.demand), forecastNum, suggestedForecast].filter(v => v > 0);
+                                            const minDemand = Math.min(...allValues);
+                                            const maxDemand = Math.max(...allValues);
+                                            const range = maxDemand - minDemand;
+
+                                            return range > 0
+                                                ? 120 + ((suggestedForecast - minDemand) / range) * 120
+                                                : 180;
+                                        })()}px`
+                                    }}
+                                ></div>
+                                <div className="text-xs text-green-600 mt-2 font-bold">
+                                    Suggested
+                                </div>
+                            </div>
+
                             {/* Forecast prediction bar */}
                             {forecastValue && parseInt(forecastValue) > 0 && (
                                 <div className="flex flex-col items-center">
@@ -173,18 +204,18 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                         {forecastValue}
                                     </div>
                                     <div
-                                        className="w-16 bg-gradient-to-t from-purple-500 to-purple-300 rounded-t border-2 border-dashed border-purple-600 transition-all duration-300"
+                                        className="w-8 sm:w-10 md:w-12 mx-1 bg-gradient-to-t from-purple-500 to-purple-300 rounded-t border-2 border-dashed border-purple-600 transition-all duration-300"
                                         style={{
                                             height: `${(() => {
                                                 const forecastNum = parseInt(forecastValue);
-                                                const allValues = [...salesData.demandHistory.map(r => r.demand), forecastNum].filter(v => v > 0);
+                                                const allValues = [...salesData.demandHistory.map(r => r.demand), forecastNum, suggestedForecast].filter(v => v > 0);
                                                 const minDemand = Math.min(...allValues);
                                                 const maxDemand = Math.max(...allValues);
                                                 const range = maxDemand - minDemand;
 
                                                 return range > 0
-                                                    ? 100 + ((forecastNum - minDemand) / range) * 60
-                                                    : 130;
+                                                    ? 120 + ((forecastNum - minDemand) / range) * 120
+                                                    : 180;
                                             })()}px`
                                         }}
                                     ></div>
@@ -203,9 +234,6 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
                         </h3>
                         <p className="text-xs text-gray-500 mb-2">
                             Make strategic choices that could impact other departments
-                        </p>
-                        <p className="text-xs text-purple-600 font-semibold mb-4 italic">
-                            Decisions affect Production, Logistics, and demand
                         </p>
 
                         <div className="space-y-4">
@@ -267,7 +295,7 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                 onClick={() => setShowMethodDetails(!showMethodDetails)}
                                 className="text-purple-600 text-sm font-medium hover:underline"
                             >
-                                {showMethodDetails ? 'Hide' : 'Show'} Formula
+                                Change Parameters
                             </button>
                         </div>
 
@@ -281,7 +309,7 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
                             >
                                 <p className="font-bold text-gray-800">Moving Average</p>
                                 <p className="text-xs text-gray-600 mt-1">
-                                    Average of last 3 turns
+                                    Average of last {movingAveragePeriods} turns
                                 </p>
                             </button>
 
@@ -294,7 +322,7 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
                             >
                                 <p className="font-bold text-gray-800">Exponential Smoothing</p>
                                 <p className="text-xs text-gray-600 mt-1">
-                                    Weighted recent data (α=0.3)
+                                    Weighted recent data (α={smoothingAlpha.toFixed(1)})
                                 </p>
                             </button>
                         </div>
@@ -303,25 +331,25 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
                             <div className="mt-4 p-4 bg-gray-50 rounded-lg border border-gray-200">
                                 {forecastMethod === 'moving_average' ? (
                                     <div>
+                                        <div className="mb-4">
+                                            <label className="block text-xs font-bold text-gray-700 mb-1">Moving Average Periods (N): {movingAveragePeriods}</label>
+                                            <input type="range" min="1" max="10" value={movingAveragePeriods} onChange={e => setMovingAveragePeriods(parseInt(e.target.value))} className="w-full" />
+                                        </div>
                                         <p className="text-sm font-mono text-gray-700 mb-2">
-                                            F_t = (D_t-1 + D_t-2 + D_t-3) / 3
+                                            F_t = (Sum of last {movingAveragePeriods} periods) / {movingAveragePeriods}
                                         </p>
-                                        {salesData.demandHistory.length >= 3 && (
-                                            <p className="text-xs font-mono text-gray-600">
-                                                = ({salesData.demandHistory[2].demand} + {salesData.demandHistory[1].demand} + {salesData.demandHistory[0].demand}) / 3
-                                            </p>
-                                        )}
                                         <p className="text-xs font-mono text-purple-600 mt-2 font-bold">
                                             Suggested: {suggestedForecast}
                                         </p>
                                     </div>
                                 ) : (
                                     <div>
+                                        <div className="mb-4">
+                                            <label className="block text-xs font-bold text-gray-700 mb-1">Smoothing Factor (α): {smoothingAlpha.toFixed(2)}</label>
+                                            <input type="range" min="0.1" max="1.0" step="0.1" value={smoothingAlpha} onChange={e => setSmoothingAlpha(parseFloat(e.target.value))} className="w-full" />
+                                        </div>
                                         <p className="text-sm font-mono text-gray-700 mb-2">
                                             F_t = α × D_t-1 + (1-α) × F_t-1
-                                        </p>
-                                        <p className="text-xs text-gray-600">
-                                            α = {SALES_CONFIG.smoothingAlpha} (smoothing factor)
                                         </p>
                                         <p className="text-xs font-mono text-purple-600 mt-2 font-bold">
                                             Suggested: {suggestedForecast}

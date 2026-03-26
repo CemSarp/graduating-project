@@ -20,7 +20,7 @@ function App() {
     const savedState = loadSavedState();
     const [showResumePrompt, setShowResumePrompt] = useState(savedState !== null && savedState.currentTurn > 1);
     const [screen, setScreen] = useState('mode_select');
-    const [gameState, setGameState] = useState(initialGameState);
+    const [gameState, setGameState] = useState(() => createInitialGameState());
     const [turnResults, setTurnResults] = useState(null);
     const [salesResults, setSalesResults] = useState(null);
     const [sidebarExpanded, setSidebarExpanded] = useState(false);
@@ -90,7 +90,7 @@ function App() {
 
     const handleNewGame = () => {
         localStorage.removeItem(SAVE_KEY);
-        setGameState(initialGameState);
+        setGameState(createInitialGameState());
         setShowResumePrompt(false);
         setScreen('home');
     };
@@ -387,7 +387,7 @@ function App() {
 
     const handleRestart = () => {
         localStorage.removeItem(SAVE_KEY);
-        setGameState(initialGameState);
+        setGameState(createInitialGameState());
         setTurnResults(null);
         setSalesResults(null);
         setScreen('home');
@@ -408,11 +408,10 @@ function App() {
     const handleSalesDecision = (decision) => {
         const { forecast, forecastMethod, strategicChoices } = decision;
 
-        // Calculate actual market baseline un-influenced by user forecast
+        // Calculate actual market baseline using linear regression trend of all historical data
         const demandHistory = gameState.salesData.demandHistory;
-        const lastDemandRecord = demandHistory[demandHistory.length - 1];
-        const lastDemand = lastDemandRecord ? lastDemandRecord.demand : 1800;
-        const expectedDemand = lastDemand * (1 + SALES_CONFIG.marketGrowthRate);
+        const trendForecast = calculateTrendForecast(demandHistory);
+        const expectedDemand = trendForecast * (1 + SALES_CONFIG.marketGrowthRate);
 
         // Apply demand multiplier from marketing/pricing decisions
         const demandMultiplier = getDemandMultiplier(strategicChoices);
@@ -468,7 +467,7 @@ function App() {
             demandHistory: [
                 ...gameState.salesData.demandHistory,
                 { turn: gameState.currentTurn, demand: actualDemand }
-            ].slice(-3),
+            ].slice(-10),
             currentForecast: forecast,
             actualDemand,
             forecastAccuracy,

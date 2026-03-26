@@ -29,113 +29,59 @@ const GameConfig = {
     // -------------------------------------------------------------------------
     sales: {
         initialDemandHistory: [
-            { turn: -2, demand: 1500 },
-            { turn: -1, demand: 1650 },
+            { turn: -9, demand: 1100 },
+            { turn: -8, demand: 1150 },
+            { turn: -7, demand: 1220 },
+            { turn: -6, demand: 1280 },
+            { turn: -5, demand: 1350 },
+            { turn: -4, demand: 1410 },
+            { turn: -3, demand: 1490 },
+            { turn: -2, demand: 1580 },
+            { turn: -1, demand: 1680 },
             { turn: 0, demand: 1800 }
         ],
         demandVariability: 0.15,    // ±15% stochastic noise per turn
         smoothingAlpha: 0.3,        // Exponential-smoothing α factor
         basePrice: 25,              // ₺ selling price per unit (before multipliers)
-        marketGrowthRate: 0.05,     // +5% market growth applied to demand each turn
+        marketGrowthRate: 0.005,    // +0.5% market growth applied to demand each turn
 
         // Strategic decisions players make before submitting a sales forecast.
-        // Each decision has a list of options with cost and gameplay impact.
+        // Simplified to a single strategic choice.
         strategicDecisions: [
             {
-                id: 'marketing',
-                question: 'Marketing Investment Strategy',
-                description: 'Invest in marketing to boost demand',
+                id: 'overall_strategy',
+                question: 'Market Strategy',
+                description: 'Select your overall market strategy',
                 options: [
                     {
                         value: 'none',
-                        label: 'No Investment (₺0)',
-                        effect: 'No change to demand',
+                        label: 'No Strategy',
+                        effect: 'Standard operation, no extra costs or boosts',
                         demandImpact: 0,
-                        cost: 0
-                    },
-                    {
-                        value: 'basic',
-                        label: 'Basic Campaign (₺5,000)',
-                        effect: '+5% demand boost',
-                        demandImpact: 0.05,
-                        cost: 5000
-                    },
-                    {
-                        value: 'premium',
-                        label: 'Premium Campaign (₺15,000)',
-                        effect: '+12% demand boost',
-                        demandImpact: 0.12,
-                        cost: 15000
-                    }
-                ]
-            },
-            {
-                id: 'pricing',
-                question: 'Pricing Strategy',
-                description: 'Adjust product pricing to optimize revenue',
-                options: [
-                    {
-                        value: 'discount',
-                        label: 'Discount Pricing (-10%)',
-                        effect: '+8% demand, -10% revenue per unit',
-                        demandImpact: 0.08,
-                        priceMultiplier: 0.9
-                    },
-                    {
-                        value: 'standard',
-                        label: 'Standard Pricing',
-                        effect: 'No change',
-                        demandImpact: 0,
-                        priceMultiplier: 1.0
-                    },
-                    {
-                        value: 'premium',
-                        label: 'Premium Pricing (+15%)',
-                        effect: '-5% demand, +15% revenue per unit',
-                        demandImpact: -0.05,
-                        priceMultiplier: 1.15
-                    }
-                ]
-            },
-            {
-                id: 'logistics_support',
-                question: 'Logistics Performance Incentive',
-                description: 'Pay drivers extra for faster delivery',
-                options: [
-                    {
-                        value: 'none',
-                        label: 'No Incentive',
-                        effect: 'No change to logistics efficiency',
+                        priceMultiplier: 1.0,
                         logisticsImpact: 0,
-                        cost: 0
-                    },
-                    {
-                        value: 'bonus',
-                        label: 'Performance Bonus (+₺3,000)',
-                        effect: '+10% logistics efficiency',
-                        logisticsImpact: 0.10,
-                        cost: 3000
-                    }
-                ]
-            },
-            {
-                id: 'quality_investment',
-                question: 'Quality Control Investment',
-                description: 'Invest in quality to reduce production scrap',
-                options: [
-                    {
-                        value: 'none',
-                        label: 'No Investment',
-                        effect: 'Normal scrap rate',
                         scrapReduction: 0,
                         cost: 0
                     },
                     {
                         value: 'basic',
-                        label: 'Quality Audit (₺2,000)',
-                        effect: '-2% production scrap',
+                        label: 'Basic Strategy (₺5,000)',
+                        effect: '+5% demand, normal pricing, slight quality/logistics boost',
+                        demandImpact: 0.05,
+                        priceMultiplier: 1.0,
+                        logisticsImpact: 0.05,
+                        scrapReduction: 0.01,
+                        cost: 5000
+                    },
+                    {
+                        value: 'premium',
+                        label: 'Premium Strategy (₺15,000)',
+                        effect: '+15% demand, premium pricing, high quality/logistics boost',
+                        demandImpact: 0.15,
+                        priceMultiplier: 1.15,
+                        logisticsImpact: 0.10,
                         scrapReduction: 0.02,
-                        cost: 2000
+                        cost: 15000
                     }
                 ]
             }
@@ -374,16 +320,17 @@ function createInitialGameState() {
         cumulativeEfficiency: 0,
 
         salesData: {
-            demandHistory: [...GameConfig.sales.initialDemandHistory],
+            demandHistory: GameConfig.sales.initialDemandHistory.map(record => ({
+                turn: record.turn,
+                // Apply ±10% variation to each historical turn
+                demand: Math.round(record.demand * (1 + (Math.random() * 0.2 - 0.1)))
+            })),
             forecastHistory: [],
             currentForecast: null,
             actualDemand: null,
             forecastAccuracy: null,
             strategicDecisions: {
-                marketing: 'none',
-                pricing: 'standard',
-                logistics_support: 'none',
-                quality_investment: 'none'
+                overall_strategy: 'none'
             },
             revenue: 0,
             totalRevenue: 0
