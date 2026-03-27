@@ -2,7 +2,6 @@
 function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
     const [boxOrder, setBoxOrder] = useState({ supplierId: '', quantity: '' });
     const [labelOrder, setLabelOrder] = useState({ supplierId: '', quantity: '' });
-    const [showMrp, setShowMrp] = useState(true);
     const [showEoqFormula, setShowEoqFormula] = useState(false);
     const [warehouseUpgrade, setWarehouseUpgrade] = useState(null); // null = no upgrade this turn
 
@@ -19,24 +18,42 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
 
     // Pending orders arriving this turn
     const arrivingThisTurn = gameState.purchasing.arrivedThisTurn || [];
-    const arrivingBoxes = arrivingThisTurn.reduce((sum, o) => sum + o.boxes, 0);
-    const arrivingLabels = arrivingThisTurn.reduce((sum, o) => sum + o.labels, 0);
+    //const arrivingBoxes = arrivingThisTurn.reduce((sum, o) => sum + o.boxes, 0);
+    //const arrivingLabels = arrivingThisTurn.reduce((sum, o) => sum + o.labels, 0);
     const futureOrders = pendingOrders; // handleAdvanceTurn already filtered arrived orders
 
     // Helper to get supplier details
     const getSupplier = (id) => SUPPLIERS.find(s => s.id === parseInt(id));
 
+    // Finished Products
+    const finishedProducts = gameState.inventory.finishedProducts;
+
     // Calculate Costs
-    const calculateOrderCost = (order, material) => {
+    const getOrderCosts = (order, material) => {
         const qty = parseInt(order.quantity) || 0;
-        if (qty <= 0) return 0;
+        if (qty <= 0) return { base: 0, discountRate: 0, discountAmount: 0, final: 0 };
         const supplier = getSupplier(order.supplierId);
-        if (!supplier) return 0;
-        return (qty * supplier.prices[material]) + PURCHASING_CONFIG.orderingCost;
+        if (!supplier) return { base: 0, discountRate: 0, discountAmount: 0, final: 0 };
+
+        const baseTotal = qty * supplier.prices[material];
+
+        let bulkDiscountRate = 0;
+        for (const tier of PURCHASING_CONFIG.discountTiers) {
+            if (qty >= tier.minQuantity) {
+                bulkDiscountRate = tier.discount;
+            }
+        }
+
+        const discountAmount = baseTotal * bulkDiscountRate;
+        const finalCost = baseTotal - discountAmount + PURCHASING_CONFIG.orderingCost;
+        return { base: baseTotal, discountRate: bulkDiscountRate, discountAmount, final: finalCost };
     };
 
-    const boxCost = calculateOrderCost(boxOrder, 'boxes');
-    const labelCost = calculateOrderCost(labelOrder, 'labels');
+    const boxCosts = getOrderCosts(boxOrder, 'boxes');
+    const labelCosts = getOrderCosts(labelOrder, 'labels');
+
+    const boxCost = boxCosts.final;
+    const labelCost = labelCosts.final;
     const rawTotalCost = boxCost + labelCost;
 
     // Discount Logic
@@ -89,6 +106,24 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
     const boxValid = boxQty === 0 || (boxQty > 0 && boxOrder.supplierId);
     const labelValid = labelQty === 0 || (labelQty > 0 && labelOrder.supplierId);
 
+    // Pending arrivals per material
+    const pendingBoxes = pendingOrders.reduce((sum, o) => sum + (o.boxes || 0), 0);
+    const pendingLabels = pendingOrders.reduce((sum, o) => sum + (o.labels || 0), 0);
+
+    // Purchase Advice Calculation (inventory-aware)
+    const boxPurchaseAdvice = PURCHASING_CONFIG.calculatePurchaseAdvice(requirement, boxHoldingRate, 'boxes', {
+        currentStock: boxInventory,
+        pendingArrivals: pendingBoxes,
+        finishedProducts,
+        demandFactor: 1.1
+    });
+    const labelPurchaseAdvice = PURCHASING_CONFIG.calculatePurchaseAdvice(requirement, labelHoldingRate, 'labels', {
+        currentStock: labelInventory,
+        pendingArrivals: pendingLabels,
+        finishedProducts,
+        demandFactor: 1.1
+    });
+
     const handleSubmit = () => {
         if (boxValid && labelValid) {
             onSubmitDecision({
@@ -131,35 +166,51 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
             </div>
 
             <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-6">
-                {/* Left Column - System Data, Inventory, Pending Orders, MRP Calculation */}
+                {/* Left Column - System Data, Inventory, Pending Orders */}
                 <div className="space-y-6">
-                    {/* System Data */}
-                    <div className="bg-white rounded-xl card-shadow p-6">
-                        <h3 className="text-lg font-bold text-gray-800 mb-4">📋 Material Requirement</h3>
-
-                        <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-4 mb-4">
-                            <p className="text-sm text-gray-600 mb-2">Production Demand (this turn):</p>
-                            <p className="text-4xl font-bold text-blue-600">{requirement}</p>
-                            <p className="text-sm text-gray-500 mt-1">units (Boxes & Labels each)</p>
+                    {/* Sales Forecast */}
+                    <div className="bg-white rounded-lg card-shadow p-4">
+                        <h3 className="text-sm font-semibold text-gray-800 mb-2">📋 Required Products</h3>
+                        <div className="bg-blue-50 border border-blue-200 rounded-md p-3">
+                            <p className="text-xs text-gray-600 mb-1">
+                                Sales Forecast (Turn {gameState.currentTurn}):
+                            </p>
+                            <p className="text-2xl font-bold text-blue-600">{requirement}</p>
+                            <p className="text-xs text-gray-500">units</p>
                         </div>
+                        <p className="text-xs text-gray-500 mt-2 italic leading-tight">
+                            Demand forecast from Sales team. This changes each turn based on market conditions.
+                        </p>
                     </div>
 
                     {/* Current Inventory */}
+
                     <div className="bg-white rounded-xl card-shadow p-6">
-                        <h3 className="text-lg font-bold text-gray-800 mb-4">📦 Current Inventory</h3>
+                        <h3 className="text-lg font-bold text-gray-800 mb-4">📦 Raw Material Inventory</h3>
                         <div className="space-y-3">
-                            <div className="p-4 bg-amber-50 rounded-lg border-2 border-amber-100 flex justify-between items-center">
-                                <span className="text-gray-700 font-medium">📦 Boxes:</span>
-                                <span className="text-xl font-bold text-amber-700">{boxInventory} units</span>
+                            <div className="flex justify-between items-center p-3 bg-amber-50 rounded-lg">
+                                <span className="text-gray-700">📦 Boxes:</span>
+                                <span className="font-bold text-amber-700">{boxInventory} units</span>
                             </div>
-                            <div className="p-4 bg-blue-50 rounded-lg border-2 border-blue-100 flex justify-between items-center">
-                                <span className="text-gray-700 font-medium">🏷️ Labels:</span>
-                                <span className="text-xl font-bold text-blue-700">{labelInventory} units</span>
+                            <div className="flex justify-between items-center p-3 bg-blue-50 rounded-lg">
+                                <span className="text-gray-700">🏷️ Labels:</span>
+                                <span className="font-bold text-blue-700">{labelInventory} units</span>
+                            </div>
+
+                            <p className="text-xs text-gray-500 mt-3 italic">
+                                Keep in mind that there is a holding cost for raw materials.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="bg-white rounded-xl card-shadow p-6">
+                        <h3 className="text-lg font-bold text-gray-800 mb-4">📦 Finished Product Inventory</h3>
+                        <div className="space-y-3">
+                            <div className="flex justify-between items-center p-3 bg-green-50 rounded-lg">
+                                <span className="text-gray-700">✅ Finished Products:</span>
+                                <span className="font-bold text-green-700">{finishedProducts} units</span>
                             </div>
                         </div>
-                        <p className="text-xs text-gray-500 mt-3 italic">
-                            After fulfilling demand: ending = (stock + arrived) − requirement
-                        </p>
                     </div>
 
                     {/* Pending & Arriving Orders */}
@@ -213,34 +264,71 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                         ) : null}
                     </div>
 
-                    {/* MRP Calculation
+                    {/* Purchase Advice Recommendation */}
                     <div className="bg-white rounded-xl card-shadow p-6">
-                        <div className="flex justify-between items-center mb-4">
-                            <h3 className="text-lg font-bold text-gray-800">🧮 MRP Calculation</h3>
-                            <button onClick={() => setShowMrp(!showMrp)} className="text-purple-600 text-sm font-bold">
-                                {showMrp ? 'Hide' : 'Show'}
+                        <div className="flex justify-between items-center mb-2">
+                            <h3 className="text-sm font-semibold text-gray-800">📋 Purchasing Advisor</h3>
+                            <button
+                                onClick={() => setShowEoqFormula(!showEoqFormula)}
+                                className="text-indigo-600 text-xs font-medium"
+                            >
+                                {showEoqFormula ? 'Hide' : 'Info'}
                             </button>
                         </div>
 
-                        {showMrp && (
-                            <div className="space-y-4">
-                                <div className="p-4 bg-gray-50 rounded-lg border border-gray-200 font-mono text-sm">
-                                    <p className="font-bold text-gray-700 mb-2">Box Requirement:</p>
-                                    <p>= Demand - (Stock + Arriving)</p>
-                                    <p>= {requirement} - ({boxInventory} + {arrivingBoxes})</p>
-                                    <p className="font-bold text-amber-600 mt-1">= {Math.max(0, requirement - effectiveBoxInv)} units needed</p>
+                        <p className="text-xs text-gray-600 leading-relaxed">
+                            The advisor considers current demand, available inventory, and expected near-term needs.
+                            It balances bulk discounts with inventory cost to suggest a practical order size.
+                        </p>
 
-                                    <div className="my-3 border-t border-gray-200"></div>
+                        {/* Warning */}
+                        <div className="p-2 bg-amber-50 border-l-2 border-amber-400 text-xs text-amber-800 rounded mt-2">
+                            ⚠️ Approximate guidance only. Does not account for budget, warehouse capacity limits, or lead time delays.
+                        </div>
 
-                                    <p className="font-bold text-gray-700 mb-2">Label Requirement:</p>
-                                    <p>= Demand - (Stock + Arriving)</p>
-                                    <p>= {requirement} - ({labelInventory} + {arrivingLabels})</p>
-                                    <p className="font-bold text-blue-600 mt-1">= {Math.max(0, requirement - effectiveLabelsInv)} units needed</p>
-                                </div>
+                        {/* Cards */}
+                        <div className="grid grid-cols-2 gap-2 mt-3">
+                            <div className="p-2 bg-amber-50 rounded border border-amber-200 text-center">
+                                <p className="text-xs text-gray-500">Box</p>
+                                {boxPurchaseAdvice.Q > 0 ? (
+                                    <p className="text-lg font-bold text-amber-700">~{boxPurchaseAdvice.Q}</p>
+                                ) : (
+                                    <p className="text-sm font-semibold text-green-600">Stock OK</p>
+                                )}
+                            </div>
+
+                            <div className="p-2 bg-blue-50 rounded border border-blue-200 text-center">
+                                <p className="text-xs text-gray-500">Label</p>
+                                {labelPurchaseAdvice.Q > 0 ? (
+                                    <p className="text-lg font-bold text-blue-700">~{labelPurchaseAdvice.Q}</p>
+                                ) : (
+                                    <p className="text-sm font-semibold text-green-600">Stock OK</p>
+                                )}
+                            </div>
+                        </div>
+
+                        {/* Info */}
+                        {showEoqFormula && (
+                            <div className="mt-3 p-3 bg-gray-50 rounded border text-xs text-gray-700 space-y-2 leading-relaxed">
+                                <p className="font-semibold text-gray-800">How this works</p>
+
+                                <p>
+                                    The advisor estimates how much raw material you actually need by subtracting
+                                    your current stock and any in-transit orders from the projected demand.
+                                </p>
+
+                                <p>
+                                    It then evaluates different suppliers and bulk discount tiers to find a
+                                    cost-efficient order size. Ordering more may unlock a cheaper unit price,
+                                    but the excess inventory carries a holding cost.
+                                </p>
+
+                                <p>
+                                    The recommended quantity is approximate (~). Use it as a starting point, not a final decision.
+                                </p>
                             </div>
                         )}
                     </div>
-                    */}
                 </div>
 
                 {/* Middle Column - Player Input */}
@@ -259,7 +347,7 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                 >
                                     <option value="">-- Select Supplier --</option>
                                     {SUPPLIERS.map(s => (
-                                        <option key={s.id} value={s.id}>{s.name} (₺{s.prices.boxes}/unit, {s.leadTime.boxes}t)</option>
+                                        <option key={s.id} value={s.id}>{s.name} (₺{s.prices.boxes}/unit, {s.leadTime}t)</option>
                                     ))}
                                 </select>
                                 <input
@@ -270,9 +358,9 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                     placeholder="Quantity"
                                     min="0"
                                 />
-                                {boxOrder.supplierId && getSupplier(boxOrder.supplierId) && getSupplier(boxOrder.supplierId).leadTime.boxes > 1 && (
+                                {boxOrder.supplierId && getSupplier(boxOrder.supplierId) && getSupplier(boxOrder.supplierId).leadTime > 1 && (
                                     <p className="text-xs text-orange-600 font-medium">
-                                        ⏰ Lead time: {getSupplier(boxOrder.supplierId).leadTime.boxes} turns (arrives Turn {currentTurn + getSupplier(boxOrder.supplierId).leadTime.boxes})
+                                        ⏰ Lead time: {getSupplier(boxOrder.supplierId).leadTime} turns (arrives Turn {currentTurn + getSupplier(boxOrder.supplierId).leadTime})
                                     </p>
                                 )}
                             </div>
@@ -289,7 +377,7 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                 >
                                     <option value="">-- Select Supplier --</option>
                                     {SUPPLIERS.map(s => (
-                                        <option key={s.id} value={s.id}>{s.name} (₺{s.prices.labels}/unit, {s.leadTime.labels}t)</option>
+                                        <option key={s.id} value={s.id}>{s.name} (₺{s.prices.labels}/unit, {s.leadTime}t)</option>
                                     ))}
                                 </select>
                                 <input
@@ -300,9 +388,9 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                     placeholder="Quantity"
                                     min="0"
                                 />
-                                {labelOrder.supplierId && getSupplier(labelOrder.supplierId) && getSupplier(labelOrder.supplierId).leadTime.labels > 1 && (
+                                {labelOrder.supplierId && getSupplier(labelOrder.supplierId) && getSupplier(labelOrder.supplierId).leadTime > 1 && (
                                     <p className="text-xs text-orange-600 font-medium">
-                                        ⏰ Lead time: {getSupplier(labelOrder.supplierId).leadTime.labels} turns (arrives Turn {currentTurn + getSupplier(labelOrder.supplierId).leadTime.labels})
+                                        ⏰ Lead time: {getSupplier(labelOrder.supplierId).leadTime} turns (arrives Turn {currentTurn + getSupplier(labelOrder.supplierId).leadTime})
                                     </p>
                                 )}
                             </div>
@@ -312,20 +400,32 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                         <div className="bg-gray-50 rounded-xl p-4 mb-6 border border-gray-200">
                             <h4 className="font-bold text-gray-700 mb-3">🔎 Cost Preview</h4>
                             <div className="space-y-1 text-sm">
-                                {boxCost > 0 && (
+                                {boxCosts.base > 0 && (
                                     <div className="flex justify-between">
                                         <span className="text-gray-600">Box Order Cost:</span>
-                                        <span className="font-bold">₺{boxCost.toLocaleString()}</span>
+                                        <span className="font-bold">₺{boxCosts.base.toLocaleString()}</span>
                                     </div>
                                 )}
-                                {labelCost > 0 && (
-                                    <div className="flex justify-between">
+                                {boxCosts.discountAmount > 0 && (
+                                    <div className="flex justify-between text-blue-600 pl-4">
+                                        <span className="text-xs">↳ Bulk Discount ({boxCosts.discountRate * 100}%):</span>
+                                        <span className="text-xs font-bold">-₺{boxCosts.discountAmount.toLocaleString()}</span>
+                                    </div>
+                                )}
+                                {labelCosts.base > 0 && (
+                                    <div className="flex justify-between mt-1">
                                         <span className="text-gray-600">Label Order Cost:</span>
-                                        <span className="font-bold">₺{labelCost.toLocaleString()}</span>
+                                        <span className="font-bold">₺{labelCosts.base.toLocaleString()}</span>
+                                    </div>
+                                )}
+                                {labelCosts.discountAmount > 0 && (
+                                    <div className="flex justify-between text-blue-600 pl-4">
+                                        <span className="text-xs">↳ Bulk Discount ({labelCosts.discountRate * 100}%):</span>
+                                        <span className="text-xs font-bold">-₺{labelCosts.discountAmount.toLocaleString()}</span>
                                     </div>
                                 )}
                                 {discount > 0 && (
-                                    <div className="flex justify-between text-green-600">
+                                    <div className="flex justify-between text-green-600 mt-1">
                                         <span className="font-bold">Same Supplier Discount (10%):</span>
                                         <span className="font-bold">-₺{discount.toLocaleString()}</span>
                                     </div>
@@ -406,9 +506,8 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                     <tr>
                                         <th className="px-2 py-2">Supplier</th>
                                         <th className="px-2 py-2">Box ₺</th>
-                                        <th className="px-2 py-2">Lbl ₺</th>
-                                        <th className="px-2 py-2">Box Lead</th>
-                                        <th className="px-2 py-2">Lbl Lead</th>
+                                        <th className="px-2 py-2">Label ₺</th>
+                                        <th className="px-2 py-2">Lead Time</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -418,13 +517,8 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                             <td className="px-2 py-2">₺{s.prices.boxes}</td>
                                             <td className="px-2 py-2">₺{s.prices.labels}</td>
                                             <td className="px-2 py-2">
-                                                <span className={`font-bold ${s.leadTime.boxes === 1 ? 'text-green-600' : s.leadTime.boxes === 2 ? 'text-yellow-600' : 'text-red-600'}`}>
-                                                    {s.leadTime.boxes}t
-                                                </span>
-                                            </td>
-                                            <td className="px-2 py-2">
-                                                <span className={`font-bold ${s.leadTime.labels === 1 ? 'text-green-600' : s.leadTime.labels === 2 ? 'text-yellow-600' : 'text-red-600'}`}>
-                                                    {s.leadTime.labels}t
+                                                <span className={`font-bold ${s.leadTime === 1 ? 'text-green-600' : s.leadTime === 2 ? 'text-yellow-600' : 'text-red-600'}`}>
+                                                    {s.leadTime} turn
                                                 </span>
                                             </td>
                                         </tr>
@@ -433,10 +527,13 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                             </table>
                         </div>
                         <p className="text-xs text-gray-500 mt-3 italic">
-                            ⏰ Lead time = turns until delivery. Lead 1 = arrives same turn.
+                            ⏰ Lead time = turns until delivery. 1 turn = arrives next turn.
                         </p>
                         <p className="text-xs text-gray-500 mt-3 italic">
-                            <strong>📝 Note:</strong> Same supplier = 10% Discount! Cheaper suppliers have longer lead times.
+                            <strong>💰 Discount 1:</strong> Same supplier = 10% Off
+                        </p>
+                        <p className="text-xs text-gray-500 mt-3 italic">
+                            <strong>💰 Discount 2:</strong> Bulk Volume: {PURCHASING_CONFIG.discountTiers[1].minQuantity}+ units = {(PURCHASING_CONFIG.discountTiers[1].discount * 100)}% Off | {PURCHASING_CONFIG.discountTiers[2].minQuantity}+ units = {(PURCHASING_CONFIG.discountTiers[2].discount * 100)}% Off.
                         </p>
                     </div>
 
@@ -501,10 +598,10 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                                             <div className="mt-1 space-y-0.5">
                                                                 <p className="text-xs text-gray-500">After completion:</p>
                                                                 <p className="text-xs text-purple-600">
-                                                                    📦 Box rate: ₺{(Math.round(boxHoldingRate * (1 - upgConfig.holdingCostReduction) * 100) / 100)}/unit
+                                                                    📦 Box holding cost: ₺{(Math.round(boxHoldingRate * (1 - upgConfig.holdingCostReduction) * 100) / 100)}/unit
                                                                 </p>
                                                                 <p className="text-xs text-purple-600">
-                                                                    🏷️ Label rate: ₺{(Math.round(labelHoldingRate * (1 - upgConfig.holdingCostReduction) * 100) / 100)}/unit
+                                                                    🏷️ Label holding cost: ₺{(Math.round(labelHoldingRate * (1 - upgConfig.holdingCostReduction) * 100) / 100)}/unit
                                                                 </p>
                                                                 <p className="text-xs text-purple-600">
                                                                     🏭 New capacity: {Math.round(warehouseCapacity * (1 + upgConfig.capacityBoost))} units

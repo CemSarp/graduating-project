@@ -164,7 +164,9 @@ function App() {
         const materialCost = (mrp.boxesNeeded * GAME_CONFIG.boxCost + mrp.labelsNeeded * GAME_CONFIG.labelCost);
         const conversionCost = (actualProduction * GAME_CONFIG.conversionCost * costMultiplier);
         const investmentCost = capacityInvestment.cost;
-        const totalCost = materialCost + conversionCost + investmentCost;
+        const holdingRate = GameConfig.production.holdingCostFinishedProduct || 2;
+        const holdingCost = gameState.inventory.finishedProducts * holdingRate;
+        const totalCost = materialCost + conversionCost + investmentCost + holdingCost;
 
         const results = {
             mpsQuantity,
@@ -177,6 +179,7 @@ function App() {
                 material: materialCost,
                 conversion: conversionCost,
                 investment: investmentCost,
+                holding: holdingCost,
                 total: totalCost
             },
             crisis
@@ -275,8 +278,8 @@ function App() {
 
             // Dynamic budget: 25% of company net worth or 10k minimum
             nextPurchasingState.budget = Math.max(
-                GAME_CONFIG.budgetLimit || 10000,
-                Math.floor(gameState.financials.netWorth * 0.25)
+                PURCHASING_CONFIG.budgetLimit || 10000,
+                Math.floor(gameState.financials.netWorth * PURCHASING_CONFIG.budgetNetWorthRatio)
             );
 
             // Process arriving materials
@@ -470,6 +473,7 @@ function App() {
             ].slice(-10),
             currentForecast: forecast,
             actualDemand,
+            unitsSold,
             forecastAccuracy,
             strategicDecisions: strategicChoices,
             revenue,
@@ -514,7 +518,7 @@ function App() {
             ...gameState,
             inventory: newInventory,
             salesData: updatedSalesData,
-            systemRequirement: actualDemand,
+            systemRequirement: forecast,
             completedModules: { ...gameState.completedModules, sales: true },
             financials: {
                 ...gameState.financials,
@@ -549,8 +553,8 @@ function App() {
             if (crisis.priceMultiplier) {
                 finalTotalCost *= crisis.priceMultiplier;
             }
-            if (crisis.orderingCostMultiplier) {
-                finalTotalCost += 100;
+            if (crisis.flatPenalty) {
+                finalTotalCost += crisis.flatPenalty;
             }
             if (crisis.quantityMultiplier) {
                 effectiveBoxQty = Math.floor(effectiveBoxQty * crisis.quantityMultiplier);
@@ -563,7 +567,7 @@ function App() {
 
         // Add new box order to pending (if any)
         if (effectiveBoxQty > 0 && orders.boxes.supplier) {
-            const boxLeadTime = orders.boxes.supplier.leadTime.boxes;
+            const boxLeadTime = orders.boxes.supplier.leadTime;
             newPendingOrders.push({
                 arrivalTurn: currentTurn + boxLeadTime,
                 boxes: effectiveBoxQty,
@@ -575,7 +579,7 @@ function App() {
 
         // Add new label order to pending (if any)
         if (effectiveLabelQty > 0 && orders.labels.supplier) {
-            const labelLeadTime = orders.labels.supplier.leadTime.labels;
+            const labelLeadTime = orders.labels.supplier.leadTime;
             newPendingOrders.push({
                 arrivalTurn: currentTurn + labelLeadTime,
                 boxes: 0,
@@ -624,7 +628,8 @@ function App() {
         const boxHoldingCost = Math.round(startBoxes * boxHoldingRate);
         const labelHoldingCost = Math.round(startLabels * labelHoldingRate);
         const holdingCost = boxHoldingCost + labelHoldingCost;
-        const overCapacity = Math.max(0, (startBoxes + startLabels) - newWarehouseCapacity);
+        const totalInventory = startBoxes + startLabels;
+        const overCapacity = Math.max(0, totalInventory - newWarehouseCapacity);
         const overflowPenalty = Math.round(overCapacity * PURCHASING_CONFIG.overflowPenaltyPerUnit);
         const totalStorageCost = holdingCost + overflowPenalty;
 

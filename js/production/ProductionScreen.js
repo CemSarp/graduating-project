@@ -2,7 +2,6 @@
 function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
     const [mpsQuantity, setMpsQuantity] = useState('');
     const [capacityInvestment, setCapacityInvestment] = useState(0);
-    const [showCalculations, setShowCalculations] = useState(false);
 
     // System-provided production requirement (changes each turn - simulating Sales/Demand role)
     const systemRequirement = gameState.systemRequirement;
@@ -12,6 +11,9 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
     const labels = gameState.inventory.labels;
     const finishedProducts = gameState.inventory.finishedProducts;
     const currentCapacity = gameState.capacity;
+
+    // Net requirement (Suggested MPS)
+    const netRequirement = Math.max(0, systemRequirement - finishedProducts);
 
     // Calculate material requirements (MRP)
     const calculateMRP = (mpsQty) => {
@@ -75,22 +77,10 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
             <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-6">
                 {/* Left Column - System Info & Inventory */}
                 <div className="space-y-6">
-                    {/* System Requirement */}
-                    <div className="bg-white rounded-xl card-shadow p-6">
-                        <h3 className="text-lg font-bold text-gray-800 mb-4">📋 System Requirements</h3>
-                        <div className="bg-blue-50 border-2 border-blue-200 rounded-lg p-4">
-                            <p className="text-sm text-gray-600 mb-2">Production Target (Turn {gameState.currentTurn}):</p>
-                            <p className="text-4xl font-bold text-blue-600">{systemRequirement}</p>
-                            <p className="text-sm text-gray-500 mt-1">units/turn</p>
-                        </div>
-                        <p className="text-xs text-gray-500 mt-3 italic">
-                            Demand forecast from Sales team. This changes each turn based on market conditions.
-                        </p>
-                    </div>
 
                     {/* Current Capacity */}
                     <div className="bg-white rounded-xl card-shadow p-6">
-                        <h3 className="text-lg font-bold text-gray-800 mb-4">⚡ Current Capacity</h3>
+                        <h3 className="text-lg font-bold text-gray-800 mb-4">⚡ Current Production Capacity</h3>
                         <div className="mb-4">
                             <div className="flex justify-between mb-2">
                                 <span className="text-gray-600">Available Capacity:</span>
@@ -146,6 +136,14 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
                             <div className="flex justify-between items-center p-3 bg-green-50 rounded-lg">
                                 <span className="text-gray-700">✅ Finished Products:</span>
                                 <span className="font-bold text-green-700">{finishedProducts} units</span>
+                            </div>
+                            <div className="flex justify-between items-center px-3 py-2 bg-gray-50 rounded-lg border border-gray-200 mt-2 text-sm">
+                                <span className="text-gray-600">Holding Cost Rate:</span>
+                                <span className="font-bold text-gray-800">₺{PRODUCTION_CONFIG.holdingCostFinishedProduct}/unit/turn</span>
+                            </div>
+                            <div className="flex justify-between items-center mt-2 px-3 text-sm">
+                                <span className="text-gray-500">Current Holding Cost:</span>
+                                <span className="font-bold text-red-600">₺{(finishedProducts * PRODUCTION_CONFIG.holdingCostFinishedProduct).toLocaleString()}</span>
                             </div>
                         </div>
                     </div>
@@ -252,46 +250,38 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
                     </button>
                 </div>
 
-                {/* Right Column - MRP Calculations */}
+
+
+
+
+                {/* Right Column - MRP Calculations, Forecast */}
                 <div className="space-y-6">
+                    {/* Sales Forecast */}
+
+                    {/* Sales Forecast */}
+                    <div className="bg-white rounded-lg card-shadow p-4">
+                        <h3 className="text-sm font-semibold text-gray-800 mb-2">📋 Required Products</h3>
+
+                        <div className="bg-blue-50 border border-blue-200 rounded-md p-3">
+                            <p className="text-xs text-gray-600 mb-1">
+                                Sales Forecast (Turn {gameState.currentTurn}):
+                            </p>
+                            <p className="text-2xl font-bold text-blue-600">{systemRequirement}</p>
+                            <p className="text-xs text-gray-500">units</p>
+                        </div>
+                        <p className="text-xs text-gray-500 mt-2 italic leading-tight">
+                            Demand forecast from Sales team. This changes each turn based on market conditions.
+                        </p>
+                    </div>
+
                     {/* MRP Calculation */}
                     <div className="bg-white rounded-xl card-shadow p-6">
                         <div className="flex justify-between items-center mb-4">
                             <h3 className="text-lg font-bold text-gray-800">🧮 MRP Calculation</h3>
-                            <button
-                                onClick={() => setShowCalculations(!showCalculations)}
-                                className="text-purple-600 text-sm font-medium hover:underline"
-                            >
-                                {showCalculations ? 'Hide' : 'Show Details'}
-                            </button>
                         </div>
 
                         {mpsValue > 0 ? (
                             <div className="space-y-4">
-                                {showCalculations && (
-                                    <div className="bg-gray-50 rounded-lg p-4 mb-4 border border-gray-200">
-                                        <p className="text-sm font-mono text-gray-700 mb-2">
-                                            <strong>Box Requirement:</strong>
-                                        </p>
-                                        <p className="text-xs font-mono text-gray-600 mb-1">
-                                            = MPS × 1 - Current Stock
-                                        </p>
-                                        <p className="text-xs font-mono text-gray-600 mb-3">
-                                            = {mpsValue} × 1 - {boxes}
-                                        </p>
-
-                                        <p className="text-sm font-mono text-gray-700 mb-2">
-                                            <strong>Label Requirement:</strong>
-                                        </p>
-                                        <p className="text-xs font-mono text-gray-600 mb-1">
-                                            = MPS × 1 - Current Stock
-                                        </p>
-                                        <p className="text-xs font-mono text-gray-600">
-                                            = {mpsValue} × 1 - {labels}
-                                        </p>
-                                    </div>
-                                )}
-
                                 <div className="space-y-3">
                                     <div className="p-4 bg-amber-50 rounded-lg border-2 border-amber-200">
                                         <p className="text-sm text-gray-600 mb-1">Box Needed:</p>
@@ -312,12 +302,6 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                             ({mpsValue} required - {labels} available)
                                         </p>
                                     </div>
-                                </div>
-
-                                <div className="bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded">
-                                    <p className="text-sm text-yellow-800">
-                                        <strong>📝 Note:</strong> These material requirements will be communicated to the Purchasing role.
-                                    </p>
                                 </div>
                             </div>
                         ) : (

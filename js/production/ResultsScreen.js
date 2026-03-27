@@ -119,7 +119,7 @@ function ResultsScreen({ gameState, turnResults, onContinue }) {
                 <div className="bg-white rounded-xl card-shadow p-6 mb-6">
                     <h3 className="text-lg font-bold text-gray-800 mb-4">💰 Cost Breakdown</h3>
 
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
                         <div className="p-4 bg-amber-50 rounded-lg text-center">
                             <p className="text-xs text-gray-600 mb-1">Material</p>
                             <p className="text-xl font-bold text-amber-700">
@@ -133,9 +133,15 @@ function ResultsScreen({ gameState, turnResults, onContinue }) {
                             </p>
                         </div>
                         <div className="p-4 bg-green-50 rounded-lg text-center">
-                            <p className="text-xs text-gray-600 mb-1">Capacity Investment</p>
+                            <p className="text-xs text-gray-600 mb-1">Investment</p>
                             <p className="text-xl font-bold text-green-700">
                                 ${costs.investment.toLocaleString('en-US')}
+                            </p>
+                        </div>
+                        <div className="p-4 bg-orange-50 rounded-lg text-center">
+                            <p className="text-xs text-gray-600 mb-1">Holding (FP)</p>
+                            <p className="text-xl font-bold text-orange-700">
+                                ${costs.holding.toLocaleString('en-US')}
                             </p>
                         </div>
                         <div className="p-4 bg-purple-50 rounded-lg text-center border-2 border-purple-300">

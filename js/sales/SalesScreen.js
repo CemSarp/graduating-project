@@ -336,7 +336,7 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                             <input type="range" min="1" max="10" value={movingAveragePeriods} onChange={e => setMovingAveragePeriods(parseInt(e.target.value))} className="w-full" />
                                         </div>
                                         <p className="text-sm font-mono text-gray-700 mb-2">
-                                            F_t = (Sum of last {movingAveragePeriods} periods) / {movingAveragePeriods}
+                                            F<sub>t</sub> = (Sum of last {movingAveragePeriods} periods) / {movingAveragePeriods}
                                         </p>
                                         <p className="text-xs font-mono text-purple-600 mt-2 font-bold">
                                             Suggested: {suggestedForecast}
@@ -349,7 +349,7 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                             <input type="range" min="0.1" max="1.0" step="0.1" value={smoothingAlpha} onChange={e => setSmoothingAlpha(parseFloat(e.target.value))} className="w-full" />
                                         </div>
                                         <p className="text-sm font-mono text-gray-700 mb-2">
-                                            F_t = α × D_t-1 + (1-α) × F_t-1
+                                            F<sub>t</sub> = &alpha; &times; D<sub>t-1</sub> + (1 - &alpha;) &times; F<sub>t-1</sub>
                                         </p>
                                         <p className="text-xs font-mono text-purple-600 mt-2 font-bold">
                                             Suggested: {suggestedForecast}

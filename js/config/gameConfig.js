@@ -92,7 +92,7 @@ const GameConfig = {
     // PURCHASING — Budget rules, warehouse, suppliers, and crises
     // -------------------------------------------------------------------------
     purchasing: {
-        orderingCost: 100,          // ₺ fixed cost per purchase order placed
+        orderingCost: 0,          // ₺ fixed cost per purchase order placed (removed in favor of discounts)
         budgetLimit: 10000,         // Minimum budget per turn (floor for dynamic budget)
         budgetNetWorthRatio: 0.25,  // Actual budget = max(budgetLimit, netWorth × this)
         holdingCostPerUnit: 1.25,   // ₺ blended default (for backwards compat); use per-material below
@@ -100,10 +100,71 @@ const GameConfig = {
         holdingCostLabel: 1.0,      // ₺ per label held in warehouse per turn
         overflowPenaltyPerUnit: 5,  // ₺ extra per unit stored beyond warehouse capacity
 
-        // EOQ formula: sqrt(2 * D * S / H)
-        calculateEOQ: (demand, holdingCost) => {
-            const hc = holdingCost || GameConfig.purchasing.holdingCostPerUnit;
-            return Math.round(Math.sqrt((2 * demand * GameConfig.purchasing.orderingCost) / hc));
+        // Bulk Order Discount Tiers
+        discountTiers: [
+            { minQuantity: 0, discount: 0 },
+            { minQuantity: 1000, discount: 0.05 }, // 5% off
+            { minQuantity: 2000, discount: 0.10 }  // 10% off
+        ],
+
+        // Purchasing Advice Model (Inventory-Aware, Discount + Holding Cost)
+        // -------------------------------------------------------------------
+        // Evaluates suppliers × discount tiers against NET demand after
+        // subtracting current stock and pending arrivals.
+        // Adds estimation noise so the number is directional, not exact.
+        //
+        // context = { currentStock, pendingArrivals, finishedProducts, demandFactor }
+
+        calculatePurchaseAdvice: (demand, holdingCost, materialType, context) => {
+            const ctx = context || {};
+            const demandFactor = ctx.demandFactor || 1.1; // slight buffer for uncertainty
+            const currentStock = ctx.currentStock || 0;
+            const pendingArrivals = ctx.pendingArrivals || 0;
+            const finishedProducts = ctx.finishedProducts || 0;
+
+            // Effective demand accounts for safety buffer
+            const effectiveDemand = Math.round(demand * demandFactor);
+
+            // Net demand subtracts what we already have or is on the way
+            const netDemand = Math.max(0, effectiveDemand - currentStock - pendingArrivals);
+
+            // If we already have enough stock, suggest no purchase
+            if (netDemand <= 0) {
+                return { supplier: null, Q: 0, netDemand: 0, reason: 'Stock and pending arrivals cover projected demand.' };
+            }
+
+            let bestOption = null;
+            let lowestCost = Infinity;
+
+            for (const supplier of GameConfig.purchasing.suppliers) {
+                for (const tier of GameConfig.purchasing.discountTiers) {
+                    const Q = Math.max(netDemand, tier.minQuantity);
+                    let unitPrice = supplier.prices[materialType];
+                    unitPrice *= (1 - tier.discount);
+
+                    if (supplier.isBundle) {
+                        unitPrice *= 0.95;
+                    }
+
+                    const purchaseCost = Q * unitPrice;
+                    const excess = Math.max(Q - netDemand, 0);
+                    const holdingPenalty = excess * holdingCost;
+                    const totalCost = purchaseCost + holdingPenalty;
+
+                    if (totalCost < lowestCost) {
+                        lowestCost = totalCost;
+                        bestOption = { supplier, Q };
+                    }
+                }
+            }
+
+            if (!bestOption) return { supplier: null, Q: 0, netDemand, reason: 'No viable option found.' };
+
+            // Add ±12% fuzzy noise so the user can't blindly copy the number
+            const noise = 1 + (Math.random() * 0.24 - 0.12); // 0.88 – 1.12
+            const fuzzyQ = Math.round(bestOption.Q * noise);
+
+            return { supplier: bestOption.supplier, Q: fuzzyQ, netDemand, reason: null };
         },
 
         // Warehouse upgrade tiers — players choose and pay construction time
@@ -113,14 +174,14 @@ const GameConfig = {
                 capacityBoost: 0.20,        // +20% warehouse capacity
                 holdingCostReduction: 0.05, // -5% holding cost rate
                 cost: 2500,
-                constructionTurns: 3
+                constructionTurns: 2
             },
             large: {
                 name: 'Large Upgrade',
                 capacityBoost: 0.40,        // +40% warehouse capacity
                 holdingCostReduction: 0.10, // -10% holding cost rate
                 cost: 6000,
-                constructionTurns: 5
+                constructionTurns: 4
             }
         },
 
@@ -130,26 +191,26 @@ const GameConfig = {
             {
                 id: 1,
                 name: 'Alpha Supplies',
-                prices: { boxes: 10, labels: 6 },
-                leadTime: { boxes: 1, labels: 2 }
+                prices: { boxes: 9, labels: 5.5 },
+                leadTime: 1
             },
             {
                 id: 2,
                 name: 'Beta Materials',
-                prices: { boxes: 9, labels: 4 },
-                leadTime: { boxes: 2, labels: 1 }
+                prices: { boxes: 8, labels: 4.5 },
+                leadTime: 2
             },
             {
                 id: 3,
                 name: 'Gamma Corp',
-                prices: { boxes: 12, labels: 7 },
-                leadTime: { boxes: 1, labels: 1 }
+                prices: { boxes: 7.5, labels: 5 },
+                leadTime: 2
             },
             {
                 id: 4,
                 name: 'Delta Traders',
-                prices: { boxes: 7, labels: 3.5 },
-                leadTime: { boxes: 3, labels: 2 }
+                prices: { boxes: 5, labels: 3 },
+                leadTime: 3
             }
         ],
 
@@ -164,8 +225,8 @@ const GameConfig = {
             {
                 id: 2,
                 name: 'Logistics Delay',
-                effect: 'Expedited shipping required (+500% Ordering Cost)',
-                orderingCostMultiplier: 5
+                effect: 'Expedited shipping required (+₺500 Flat Charge)',
+                flatPenalty: 500
             },
             {
                 id: 3,
@@ -180,6 +241,7 @@ const GameConfig = {
     // PRODUCTION — Scrap events that can disrupt a production turn
     // -------------------------------------------------------------------------
     production: {
+        holdingCostFinishedProduct: 2.0, // ₺ per finished product held in warehouse
         crises: [
             {
                 id: 1,
@@ -394,6 +456,7 @@ const initialGameState = createInitialGameState();
 const GAME_CONFIG = GameConfig.core;
 const SALES_CONFIG = GameConfig.sales;
 const PURCHASING_CONFIG = GameConfig.purchasing;
+const PRODUCTION_CONFIG = GameConfig.production;
 const LOGISTICS_CONFIG = GameConfig.logistics;
 const LOGISTICS_CUSTOMERS = GameConfig.logistics.customers;
 const SUPPLIERS = GameConfig.purchasing.suppliers;
