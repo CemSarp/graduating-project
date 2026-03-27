@@ -137,7 +137,7 @@ function HomeScreen({ onStartTurn, currentTurn, totalTurns, onGoToLogistics, onG
                                 onClick={onAdvanceTurn}
                                 className="w-full bg-indigo-600 text-white font-bold text-2xl px-12 py-6 rounded-3xl shadow-lg hover:bg-indigo-700 hover:shadow-2xl transform hover:scale-105 transition-all duration-300 animate-pulse"
                             >
-                                ⏳ Advance to Turn {currentTurn + 1}
+                                📊 Resolve Round
                             </button>
                         </div>
                     )}

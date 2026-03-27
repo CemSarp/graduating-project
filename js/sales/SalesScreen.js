@@ -129,7 +129,7 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
                             </p>
                         </div>
                         <p className="text-xs text-gray-500 mt-3 italic">
-                            You cannot sell more than what is currently in your warehouse.
+                            You cannot sell more than your production capacity + inventory.
                         </p>
                     </div>
                 </div>

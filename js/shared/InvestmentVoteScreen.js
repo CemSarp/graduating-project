@@ -4,16 +4,20 @@ function InvestmentVoteScreen({ gameState, onVoteSubmit }) {
 
     const handleSubmit = () => {
         if (selectedOption !== null) {
-            const chosen = INVESTMENT_OPTIONS[selectedOption];
-            onVoteSubmit({
-                id: chosen.id,
-                name: chosen.name,
-                icon: chosen.icon,
-                cost: chosen.cost,
-                startTurn: gameState.currentTurn,
-                endTurn: gameState.currentTurn + chosen.duration,
-                effects: chosen.effects
-            });
+            if (selectedOption === 'skip') {
+                onVoteSubmit(null);
+            } else {
+                const chosen = INVESTMENT_OPTIONS[selectedOption];
+                onVoteSubmit({
+                    id: chosen.id,
+                    name: chosen.name,
+                    icon: chosen.icon,
+                    cost: chosen.cost,
+                    startTurn: gameState.currentTurn,
+                    endTurn: gameState.currentTurn + chosen.duration,
+                    effects: chosen.effects
+                });
+            }
         }
     };
 
@@ -114,6 +118,34 @@ function InvestmentVoteScreen({ gameState, onVoteSubmit }) {
                             </button>
                         );
                     })}
+
+                    {/* Skip Option */}
+                    <button
+                        onClick={() => setSelectedOption('skip')}
+                        className={`p-6 rounded-xl border-3 transition-all text-left ${
+                            selectedOption === 'skip'
+                                ? 'border-gray-500 bg-gray-100 shadow-lg transform scale-105'
+                                : 'border-gray-200 hover:border-gray-300 hover:shadow-md'
+                        }`}
+                    >
+                        <div className="flex items-start gap-3">
+                            <span className="text-3xl">⏭️</span>
+                            <div className="flex-1">
+                                <h3 className="text-lg font-bold text-gray-800">Skip Investment</h3>
+                                <p className="text-sm text-gray-600 mt-1">Do not make any strategic investment this cycle. Save your funds for operations.</p>
+
+                                <div className="mt-3 flex justify-between items-center">
+                                    <span className="text-sm font-bold text-gray-600">₺0</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        {selectedOption === 'skip' && (
+                            <div className="mt-3 text-center">
+                                <span className="text-sm font-bold text-gray-600">Selected</span>
+                            </div>
+                        )}
+                    </button>
                 </div>
 
                 {/* Past Investment History */}
@@ -140,7 +172,7 @@ function InvestmentVoteScreen({ gameState, onVoteSubmit }) {
                                 : 'bg-gray-300 text-gray-500 cursor-not-allowed'
                         }`}
                     >
-                        {selectedOption !== null ? 'Confirm Investment' : 'Select an investment option'}
+                        {selectedOption !== null ? 'Confirm Choice' : 'Select an option'}
                     </button>
                 </div>
             </div>

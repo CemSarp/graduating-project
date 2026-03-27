@@ -21,8 +21,8 @@ function App() {
     const [showResumePrompt, setShowResumePrompt] = useState(savedState !== null && savedState.currentTurn > 1);
     const [screen, setScreen] = useState('mode_select');
     const [gameState, setGameState] = useState(() => createInitialGameState());
-    const [turnResults, setTurnResults] = useState(null);
-    const [salesResults, setSalesResults] = useState(null);
+    const [roundResults, setRoundResults] = useState(null);
+    const [roundDecisions, setRoundDecisions] = useState({});
     const [sidebarExpanded, setSidebarExpanded] = useState(false);
 
     // Multiplayer state
@@ -160,13 +160,13 @@ function App() {
         const fireRate = effectiveMPS > 0 ? scrap / effectiveMPS : 0;
         const efficiency = Math.max(0, capacityUtilization - fireRate);
 
-        // Calculate costs
+        // Calculate costs (stored for round resolution, NOT applied to net worth yet)
         const materialCost = (mrp.boxesNeeded * GAME_CONFIG.boxCost + mrp.labelsNeeded * GAME_CONFIG.labelCost);
         const conversionCost = (actualProduction * GAME_CONFIG.conversionCost * costMultiplier);
-        const investmentCost = capacityInvestment.cost;
+        const investmentCostVal = capacityInvestment.cost;
         const holdingRate = GameConfig.production.holdingCostFinishedProduct || 2;
         const holdingCost = gameState.inventory.finishedProducts * holdingRate;
-        const totalCost = materialCost + conversionCost + investmentCost + holdingCost;
+        const totalCost = materialCost + conversionCost + investmentCostVal + holdingCost;
 
         const results = {
             mpsQuantity,
@@ -178,7 +178,7 @@ function App() {
             costs: {
                 material: materialCost,
                 conversion: conversionCost,
-                investment: investmentCost,
+                investment: investmentCostVal,
                 holding: holdingCost,
                 total: totalCost
             },
@@ -220,26 +220,11 @@ function App() {
             });
         }
 
-        // Update financials - production costs
-        const newCostHistory = [...gameState.financials.costHistory];
-        const existingTurnCost = newCostHistory.find(c => c.turn === gameState.currentTurn);
-        if (existingTurnCost) {
-            existingTurnCost.production = totalCost;
-            existingTurnCost.total = (existingTurnCost.sales || 0) + totalCost + (existingTurnCost.purchasing || 0) + (existingTurnCost.logistics || 0);
-        } else {
-            newCostHistory.push({
-                turn: gameState.currentTurn,
-                production: totalCost,
-                purchasing: 0,
-                logistics: 0,
-                sales: 0,
-                strategic: 0,
-                total: totalCost
-            });
-        }
-
-        const newNetWorth = calculateNetWorth({ ...gameState.financials, costHistory: newCostHistory });
-        const newNetWorthHistory = [...gameState.financials.netWorthHistory.filter(n => n.turn !== gameState.currentTurn), { turn: gameState.currentTurn, netWorth: newNetWorth }];
+        // Store production results for round resolution — NO net worth update
+        setRoundDecisions(prev => ({
+            ...prev,
+            production: results
+        }));
 
         setGameState({
             ...gameState,
@@ -252,19 +237,210 @@ function App() {
             totalCost: gameState.totalCost + totalCost,
             completedModules: { ...gameState.completedModules, production: true },
             productionMRP: newProductionMRP,
-            crisisLog: newCrisisLog,
+            crisisLog: newCrisisLog
+            // NOTE: financials NOT updated here — deferred to handleResolveRound
+        });
+
+        setScreen('home');
+    };
+
+    // ═══════════════════════════════════════════════════════════════
+    // handleResolveRound — Single-pass round resolution (PHASE 2–5)
+    // Called when ALL modules have submitted. This is the ONLY place
+    // where actual demand is generated, revenue is computed, and
+    // net worth is updated.
+    // ═══════════════════════════════════════════════════════════════
+    const handleResolveRound = () => {
+        const turn = gameState.currentTurn;
+        const sd = roundDecisions.sales || {};
+        const pd = roundDecisions.production || {};
+        const pu = roundDecisions.purchasing || {};
+        const lg = roundDecisions.logistics || {};
+
+        // ── PHASE 3: Hidden market resolution ──
+        const strategicChoices = sd.strategicChoices || gameState.salesData.strategicDecisions;
+        const forecast = sd.forecast || gameState.systemRequirement;
+        const forecastMethod = sd.forecastMethod || 'manual';
+
+        // Generate actual demand (hidden until now)
+        const demandHistory = gameState.salesData.demandHistory;
+        const trendForecast = calculateTrendForecast(demandHistory);
+        const expectedDemand = trendForecast * (1 + SALES_CONFIG.marketGrowthRate);
+        const demandMultiplier = getDemandMultiplier(strategicChoices);
+        const investmentEffects = getActiveInvestmentEffects(gameState);
+        const variabilityReduction = (investmentEffects && investmentEffects.demandVariabilityReduction) || 0;
+        const effectiveVariability = Math.max(0.05, SALES_CONFIG.demandVariability - variabilityReduction);
+        const baseDemand = generateActualDemand(expectedDemand, effectiveVariability);
+        const actualDemand = Math.round(baseDemand * demandMultiplier);
+
+        // ── PHASE 4: Sales realization ──
+        const availableFinishedProducts = gameState.inventory.finishedProducts;
+        const unitsSold = Math.min(actualDemand, availableFinishedProducts);
+        const lostSales = Math.max(0, actualDemand - unitsSold);
+
+        const priceMultiplier = getPriceMultiplier(strategicChoices);
+        const unitPrice = SALES_CONFIG.basePrice * priceMultiplier;
+        const revenue = unitsSold * unitPrice;
+
+        const forecastError = Math.abs(actualDemand - forecast);
+        const forecastAccuracy = calculateForecastAccuracy(forecast, actualDemand);
+        const strategicCosts = getTotalStrategicCost(strategicChoices);
+
+        // ── PHASE 5: Financial closing ──
+        const productionCost = pd.costs ? pd.costs.total : 0;
+        const purchasingCost = Math.round(pu.financials ? pu.financials.grandTotal : 0);
+        const logisticsCost = lg.transportCost || 0;
+        const holdingCostPurch = pu.financials ? (pu.financials.holdingCost || 0) : 0;
+        const overflowPenalty = pu.financials ? (pu.financials.overflowPenalty || 0) : 0;
+
+        const totalCosts = productionCost + purchasingCost + logisticsCost + strategicCosts;
+        const roundProfitLoss = revenue - totalCosts;
+
+        // Update financials
+        const newRevenueHistory = [...gameState.financials.revenueHistory, {
+            turn, sales: revenue, total: revenue
+        }];
+
+        const newCostHistory = [...gameState.financials.costHistory, {
+            turn,
+            production: productionCost,
+            purchasing: purchasingCost,
+            logistics: logisticsCost,
+            sales: strategicCosts,
+            strategic: strategicCosts,
+            total: totalCosts
+        }];
+
+        const newNetWorth = calculateNetWorth({
+            ...gameState.financials,
+            revenueHistory: newRevenueHistory,
+            costHistory: newCostHistory
+        });
+        const previousNetWorth = gameState.financials.netWorth;
+        const netWorthDelta = newNetWorth - previousNetWorth;
+
+        const newNetWorthHistory = [
+            ...gameState.financials.netWorthHistory,
+            { turn, netWorth: newNetWorth }
+        ];
+
+        // ── Build alerts ──
+        const alerts = [];
+        if (pd.crisis) {
+            alerts.push({ type: 'crisis', icon: '⚡', title: `Production Crisis: ${pd.crisis.name}`, message: pd.crisis.effect });
+        }
+        if (pu.crisis) {
+            alerts.push({ type: 'crisis', icon: '⚡', title: `Purchasing Crisis: ${pu.crisis.name}`, message: pu.crisis.effect });
+        }
+        if (lostSales > 0) {
+            alerts.push({ type: 'warning', icon: '⚠️', title: 'Lost Sales', message: `${lostSales} units of demand could not be fulfilled.` });
+        }
+        if (pu.projections && (pu.projections.boxShortage > 0 || pu.projections.labelShortage > 0)) {
+            alerts.push({ type: 'warning', icon: '📦', title: 'Material Shortage', message: `Boxes: ${pu.projections.boxShortage || 0}, Labels: ${pu.projections.labelShortage || 0} units short.` });
+        }
+        if (overflowPenalty > 0) {
+            alerts.push({ type: 'warning', icon: '🏭', title: 'Overflow Penalty', message: `Warehouse overflow penalty of ₺${overflowPenalty.toLocaleString()} applied.` });
+        }
+        if (pd.effectiveMPS !== undefined && pd.effectiveMPS < pd.mpsQuantity) {
+            alerts.push({ type: 'info', icon: '📦', title: 'Material Constraint', message: `Production capped at ${pd.effectiveMPS} units (planned ${pd.mpsQuantity}).` });
+        }
+
+        // ── Build roundResults ──
+        const results = {
+            turn,
+            sales: {
+                forecast,
+                forecastMethod,
+                actualDemand,
+                unitsSold,
+                lostSales,
+                forecastError,
+                forecastAccuracy,
+                revenue,
+                strategicChoices,
+                strategicCosts
+            },
+            production: {
+                mpsQuantity: pd.mpsQuantity || 0,
+                effectiveMPS: pd.effectiveMPS || 0,
+                materialCap: pd.materialCap || 0,
+                actualProduction: pd.actualProduction || 0,
+                scrap: pd.scrap || 0,
+                efficiency: pd.efficiency || 0,
+                totalCost: productionCost,
+                crisis: pd.crisis || null
+            },
+            purchasing: {
+                orders: pu.orders || { boxes: { quantity: 0 }, labels: { quantity: 0 } },
+                endingBoxes: pu.projections ? pu.projections.endingBoxes : gameState.inventory.boxes,
+                endingLabels: pu.projections ? pu.projections.endingLabels : gameState.inventory.labels,
+                arrivedOrders: pu.arrivedOrders || [],
+                pendingOrders: pu.pendingOrders || gameState.purchasing.pendingOrders,
+                totalCost: purchasingCost,
+                crisis: pu.crisis || null
+            },
+            logistics: {
+                routeDistance: lg.routeDistance || 0,
+                transportCost: logisticsCost,
+                efficiency: lg.efficiency !== undefined ? lg.efficiency : 0,
+                customerCount: lg.customerCount || 0
+            },
+            financials: {
+                revenue,
+                productionCost,
+                purchasingCost,
+                logisticsCost,
+                strategicCost: strategicCosts,
+                holdingCost: holdingCostPurch + (pd.costs ? pd.costs.holding : 0),
+                overflowPenalty,
+                roundProfitLoss,
+                netWorth: newNetWorth,
+                netWorthDelta
+            },
+            alerts
+        };
+
+        // ── Update game state with financials (ONCE) ──
+        const newInventory = {
+            ...gameState.inventory,
+            finishedProducts: gameState.inventory.finishedProducts - unitsSold
+        };
+
+        const updatedSalesData = {
+            ...gameState.salesData,
+            forecastHistory: [
+                ...gameState.salesData.forecastHistory,
+                { turn, forecast, actualDemand, accuracy: forecastAccuracy, revenue }
+            ],
+            demandHistory: [
+                ...gameState.salesData.demandHistory,
+                { turn, demand: actualDemand }
+            ].slice(-10),
+            actualDemand,
+            unitsSold,
+            forecastAccuracy,
+            revenue,
+            totalRevenue: gameState.salesData.totalRevenue + revenue
+        };
+
+        setGameState({
+            ...gameState,
+            inventory: newInventory,
+            salesData: updatedSalesData,
             financials: {
                 ...gameState.financials,
                 netWorth: newNetWorth,
+                revenueHistory: newRevenueHistory,
                 costHistory: newCostHistory,
                 netWorthHistory: newNetWorthHistory
             }
         });
 
-        setTurnResults(results);
-        setScreen('results');
+        setRoundResults(results);
+        setScreen('round_summary');
     };
 
+    // Called from RoundSummaryScreen "Continue" button — advances the turn
     const handleAdvanceTurn = () => {
         if (gameState.currentTurn < GAME_CONFIG.totalTurns) {
             // Check if investment vote is needed before advancing
@@ -333,6 +509,7 @@ function App() {
                 investment: nextInvestment,
                 completedModules: { sales: false, production: false, purchasing: false, logistics: false }
             });
+            setRoundDecisions({});
             setScreen('home');
         } else {
             setScreen('final');
@@ -340,27 +517,32 @@ function App() {
     };
 
     const handleInvestmentVote = (chosenInvestment) => {
-        // Deduct cost from net worth
-        const investmentCost = chosenInvestment.cost;
-        const updatedCostHistory = [...gameState.financials.costHistory];
-        const existingTurnCost = updatedCostHistory.find(c => c.turn === gameState.currentTurn);
-        if (existingTurnCost) {
-            existingTurnCost.strategic = (existingTurnCost.strategic || 0) + investmentCost;
-            existingTurnCost.total += investmentCost;
-        } else {
-            updatedCostHistory.push({
-                turn: gameState.currentTurn,
-                production: 0,
-                purchasing: 0,
-                logistics: 0,
-                sales: 0,
-                strategic: investmentCost,
-                total: investmentCost
-            });
-        }
+        let updatedCostHistory = [...gameState.financials.costHistory];
+        let newNetWorth = gameState.financials.netWorth;
+        let newNetWorthHistory = [...gameState.financials.netWorthHistory];
 
-        const newNetWorth = calculateNetWorth({ ...gameState.financials, costHistory: updatedCostHistory });
-        const newNetWorthHistory = [...gameState.financials.netWorthHistory.filter(n => n.turn !== gameState.currentTurn), { turn: gameState.currentTurn, netWorth: newNetWorth }];
+        if (chosenInvestment) {
+            // Deduct cost from net worth
+            const investmentCost = chosenInvestment.cost;
+            const existingTurnCost = updatedCostHistory.find(c => c.turn === gameState.currentTurn);
+            if (existingTurnCost) {
+                existingTurnCost.strategic = (existingTurnCost.strategic || 0) + investmentCost;
+                existingTurnCost.total += investmentCost;
+            } else {
+                updatedCostHistory.push({
+                    turn: gameState.currentTurn,
+                    production: 0,
+                    purchasing: 0,
+                    logistics: 0,
+                    sales: 0,
+                    strategic: investmentCost,
+                    total: investmentCost
+                });
+            }
+
+            newNetWorth = calculateNetWorth({ ...gameState.financials, costHistory: updatedCostHistory });
+            newNetWorthHistory = [...gameState.financials.netWorthHistory.filter(n => n.turn !== gameState.currentTurn), { turn: gameState.currentTurn, netWorth: newNetWorth }];
+        }
 
         // Move current active investment to history if one exists
         let investmentHistory = [...gameState.investment.history];
@@ -371,7 +553,7 @@ function App() {
         setGameState({
             ...gameState,
             investment: {
-                activeInvestment: chosenInvestment,
+                activeInvestment: chosenInvestment || null,
                 history: investmentHistory,
                 lastVoteTurn: gameState.currentTurn
             },
@@ -383,16 +565,15 @@ function App() {
             }
         });
 
-        // After voting, continue with turn advancement
-        // We re-trigger advance by going back to home first, then the advance logic will proceed
+        // After voting or skipping, continue with turn advancement
         setScreen('home');
     };
 
     const handleRestart = () => {
         localStorage.removeItem(SAVE_KEY);
         setGameState(createInitialGameState());
-        setTurnResults(null);
-        setSalesResults(null);
+        setRoundResults(null);
+        setRoundDecisions({});
         setScreen('home');
     };
 
@@ -411,126 +592,24 @@ function App() {
     const handleSalesDecision = (decision) => {
         const { forecast, forecastMethod, strategicChoices } = decision;
 
-        // Calculate actual market baseline using linear regression trend of all historical data
-        const demandHistory = gameState.salesData.demandHistory;
-        const trendForecast = calculateTrendForecast(demandHistory);
-        const expectedDemand = trendForecast * (1 + SALES_CONFIG.marketGrowthRate);
-
-        // Apply demand multiplier from marketing/pricing decisions
-        const demandMultiplier = getDemandMultiplier(strategicChoices);
-        // Market Research investment reduces demand variability
-        const investmentEffects = getActiveInvestmentEffects(gameState);
-        const variabilityReduction = (investmentEffects && investmentEffects.demandVariabilityReduction) || 0;
-        const effectiveVariability = Math.max(0.05, SALES_CONFIG.demandVariability - variabilityReduction);
-        
-        // True actual demand is unbiased by human forecast
-        const baseDemand = generateActualDemand(expectedDemand, effectiveVariability);
-        const actualDemand = Math.round(baseDemand * demandMultiplier);
-
-        const forecastError = Math.abs(actualDemand - forecast);
-        const forecastAccuracy = calculateForecastAccuracy(forecast, actualDemand);
-
-        const priceMultiplier = getPriceMultiplier(strategicChoices);
-        const unitPrice = SALES_CONFIG.basePrice * priceMultiplier;
-
-        // Inventory Constraint: cannot sell more than what is available
-        const availableFinishedProducts = gameState.inventory.finishedProducts;
-        const unitsSold = Math.min(actualDemand, availableFinishedProducts);
-        const lostSales = actualDemand - unitsSold;
-
-        // Revenue derived only from units physically sold
-        const revenue = unitsSold * unitPrice;
-        const strategicCosts = getTotalStrategicCost(strategicChoices);
-
-        const results = {
-            forecast,
-            forecastMethod,
-            actualDemand,
-            unitsSold,
-            lostSales,
-            forecastError,
-            forecastAccuracy,
-            revenue,
-            strategicDecisions: strategicChoices,
-            strategicCosts
-        };
-
-        const updatedSalesData = {
-            ...gameState.salesData,
-            forecastHistory: [
-                ...gameState.salesData.forecastHistory,
-                {
-                    turn: gameState.currentTurn,
-                    forecast,
-                    actualDemand,
-                    accuracy: forecastAccuracy,
-                    revenue
-                }
-            ],
-            demandHistory: [
-                ...gameState.salesData.demandHistory,
-                { turn: gameState.currentTurn, demand: actualDemand }
-            ].slice(-10),
-            currentForecast: forecast,
-            actualDemand,
-            unitsSold,
-            forecastAccuracy,
-            strategicDecisions: strategicChoices,
-            revenue,
-            totalRevenue: gameState.salesData.totalRevenue + revenue
-        };
-
-        // Update unified financials - revenue
-        const newRevenueHistory = [...gameState.financials.revenueHistory, {
-            turn: gameState.currentTurn,
-            sales: revenue,
-            total: revenue
-        }];
-
-        // Update costs with strategic costs
-        const newCostHistory = [...gameState.financials.costHistory];
-        const existingTurnCost = newCostHistory.find(c => c.turn === gameState.currentTurn);
-        if (existingTurnCost) {
-            existingTurnCost.sales = strategicCosts;
-            existingTurnCost.strategic = strategicCosts;
-            existingTurnCost.total = (existingTurnCost.production || 0) + (existingTurnCost.purchasing || 0) + (existingTurnCost.logistics || 0) + strategicCosts;
-        } else {
-            newCostHistory.push({
-                turn: gameState.currentTurn,
-                production: 0,
-                purchasing: 0,
-                logistics: 0,
-                sales: strategicCosts,
-                strategic: strategicCosts,
-                total: strategicCosts
-            });
-        }
-
-        const newNetWorth = calculateNetWorth({ ...gameState.financials, revenueHistory: newRevenueHistory, costHistory: newCostHistory });
-        const newNetWorthHistory = [...gameState.financials.netWorthHistory.filter(n => n.turn !== gameState.currentTurn), { turn: gameState.currentTurn, netWorth: newNetWorth }];
-
-        const newInventory = {
-            ...gameState.inventory,
-            finishedProducts: gameState.inventory.finishedProducts - unitsSold
-        };
+        // Store decision for round resolution — NO actual demand, NO revenue, NO net worth update
+        setRoundDecisions(prev => ({
+            ...prev,
+            sales: { forecast, forecastMethod, strategicChoices }
+        }));
 
         setGameState({
             ...gameState,
-            inventory: newInventory,
-            salesData: updatedSalesData,
-            systemRequirement: forecast,
-            completedModules: { ...gameState.completedModules, sales: true },
-            financials: {
-                ...gameState.financials,
-                netWorth: newNetWorth,
-                revenueHistory: newRevenueHistory,
-                costHistory: newCostHistory,
-                netWorthHistory: newNetWorthHistory
-            }
+            systemRequirement: forecast,  // Production & Purchasing see only the forecast
+            salesData: {
+                ...gameState.salesData,
+                currentForecast: forecast,
+                strategicDecisions: strategicChoices
+            },
+            completedModules: { ...gameState.completedModules, sales: true }
         });
 
-        setSalesResults(results);
-        setScreen('sales_results');
+        setScreen('home');
     };
 
     const handleGoToPurchasing = () => {
@@ -612,7 +691,7 @@ function App() {
         const requirement = gameState.systemRequirement;
         const startBoxes = gameState.inventory.boxes;
         const startLabels = gameState.inventory.labels;
-        
+
         // Projection for holding cost (Production consumes stock, we just project here)
         const newBoxes = Math.max(0, startBoxes - requirement);
         const newLabels = Math.max(0, startLabels - requirement);
@@ -684,26 +763,11 @@ function App() {
             });
         }
 
-        // Update financials - purchasing costs
-        const updatedCostHistory = [...gameState.financials.costHistory];
-        const existingTurnCost = updatedCostHistory.find(c => c.turn === currentTurn);
-        if (existingTurnCost) {
-            existingTurnCost.purchasing = grandTotal;
-            existingTurnCost.total = (existingTurnCost.production || 0) + grandTotal + (existingTurnCost.logistics || 0) + (existingTurnCost.sales || 0);
-        } else {
-            updatedCostHistory.push({
-                turn: currentTurn,
-                production: 0,
-                purchasing: grandTotal,
-                logistics: 0,
-                sales: 0,
-                strategic: 0,
-                total: grandTotal
-            });
-        }
-
-        const newNetWorth = calculateNetWorth({ ...gameState.financials, costHistory: updatedCostHistory });
-        const newNetWorthHistory = [...gameState.financials.netWorthHistory.filter(n => n.turn !== currentTurn), { turn: currentTurn, netWorth: newNetWorth }];
+        // Store purchasing results for round resolution — NO net worth update
+        setRoundDecisions(prev => ({
+            ...prev,
+            purchasing: results
+        }));
 
         setGameState({
             ...gameState,
@@ -719,20 +783,10 @@ function App() {
                 currentTurn: currentTurn < GAME_CONFIG.totalTurns ? currentTurn : currentTurn
             },
             completedModules: { ...gameState.completedModules, purchasing: true },
-            crisisLog: newCrisisLog,
-            financials: {
-                ...gameState.financials,
-                netWorth: newNetWorth,
-                costHistory: updatedCostHistory,
-                netWorthHistory: newNetWorthHistory
-            }
+            crisisLog: newCrisisLog
+            // NOTE: financials NOT updated here — deferred to handleResolveRound
         });
 
-        setTurnResults(results);
-        setScreen('purchasing_results');
-    };
-
-    const handlePurchasingContinue = () => {
         setScreen('home');
     };
 
@@ -766,26 +820,16 @@ function App() {
             customerCount: selectedCustomers.length
         }];
 
-        // Update financials - logistics costs
-        const updatedCostHistory = [...gameState.financials.costHistory];
-        const existingTurnCost = updatedCostHistory.find(c => c.turn === gameState.currentTurn);
-        if (existingTurnCost) {
-            existingTurnCost.logistics = adjustedCost;
-            existingTurnCost.total = (existingTurnCost.production || 0) + (existingTurnCost.purchasing || 0) + adjustedCost + (existingTurnCost.sales || 0);
-        } else {
-            updatedCostHistory.push({
-                turn: gameState.currentTurn,
-                production: 0,
-                purchasing: 0,
-                logistics: adjustedCost,
-                sales: 0,
-                strategic: 0,
-                total: adjustedCost
-            });
-        }
-
-        const newNetWorth = calculateNetWorth({ ...gameState.financials, costHistory: updatedCostHistory });
-        const newNetWorthHistory = [...gameState.financials.netWorthHistory.filter(n => n.turn !== gameState.currentTurn), { turn: gameState.currentTurn, netWorth: newNetWorth }];
+        // Store logistics results for round resolution — NO net worth update
+        setRoundDecisions(prev => ({
+            ...prev,
+            logistics: {
+                routeDistance: totalRouteDistance,
+                transportCost: adjustedCost,
+                efficiency,
+                customerCount: selectedCustomers.length
+            }
+        }));
 
         setGameState({
             ...gameState,
@@ -793,13 +837,8 @@ function App() {
             logistics: {
                 history: newLogisticsHistory,
                 totalCost: gameState.logistics.totalCost + adjustedCost
-            },
-            financials: {
-                ...gameState.financials,
-                netWorth: newNetWorth,
-                costHistory: updatedCostHistory,
-                netWorthHistory: newNetWorthHistory
             }
+            // NOTE: financials NOT updated here — deferred to handleResolveRound
         });
         setScreen('home');
     };
@@ -892,7 +931,7 @@ function App() {
                         onGoToSales={handleGoToSales}
                         onGoToPurchasing={handleGoToPurchasing}
                         completedModules={gameState.completedModules}
-                        onAdvanceTurn={handleAdvanceTurn}
+                        onAdvanceTurn={handleResolveRound}
                         gameState={gameState}
                         gameMode={gameMode}
                         multiplayerInfo={multiplayerInfo}
@@ -904,13 +943,6 @@ function App() {
                         gameState={gameState}
                         onSubmitDecision={handleSalesDecision}
                         onBackToHome={handleBackToHome}
-                    />
-                )}
-                {screen === 'sales_results' && (
-                    <SalesResultsScreen
-                        gameState={gameState}
-                        turnResults={salesResults}
-                        onContinue={handleBackToHome}
                     />
                 )}
                 {screen === 'production' && (
@@ -927,13 +959,6 @@ function App() {
                         onBackToHome={handleBackToHome}
                     />
                 )}
-                {screen === 'purchasing_results' && (
-                    <PurchasingResultsScreen
-                        gameState={gameState}
-                        turnResults={turnResults}
-                        onContinue={handlePurchasingContinue}
-                    />
-                )}
                 {screen === 'logistics' && (
                     <LogisticsScreen
                         gameState={gameState}
@@ -941,11 +966,11 @@ function App() {
                         onBackToHome={handleBackToHome}
                     />
                 )}
-                {screen === 'results' && (
-                    <ResultsScreen
+                {screen === 'round_summary' && roundResults && (
+                    <RoundSummaryScreen
+                        roundResults={roundResults}
                         gameState={gameState}
-                        turnResults={turnResults}
-                        onContinue={handleBackToHome}
+                        onContinue={handleAdvanceTurn}
                     />
                 )}
                 {screen === 'investment_vote' && (

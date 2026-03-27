@@ -312,9 +312,9 @@ function LogisticsScreen({ gameState, onSubmitDecision, onBackToHome }) {
                         <h3 className="text-lg font-bold text-gray-800 mb-4">📦 Total Demand Summary</h3>
                         
                         <div className="p-4 bg-purple-50 rounded-lg border border-purple-200 mb-4">
-                            <p className="text-xs text-purple-600 mb-1">Company Actual Sales (Units Sold):</p>
-                            <p className="text-3xl font-bold text-purple-700">{gameState.salesData?.unitsSold || 0} units</p>
-                            <p className="text-xs text-purple-500 mt-1 italic">Actual sales secured by the Sales team this turn</p>
+                            <p className="text-xs text-purple-600 mb-1">Sales Forecast (Expected Demand):</p>
+                            <p className="text-3xl font-bold text-purple-700">{gameState.systemRequirement || 0} units</p>
+                            <p className="text-xs text-purple-500 mt-1 italic">Forecasted demand set by the Sales team this turn</p>
                         </div>
 
                         <div className="p-4 bg-green-50 rounded-lg border border-green-200">
