@@ -46,11 +46,10 @@ function RoundSummaryScreen({ roundResults, gameState, onContinue }) {
                 {r.alerts && r.alerts.length > 0 && (
                     <div className="space-y-2 mb-6">
                         {r.alerts.map((alert, i) => (
-                            <div key={i} className={`p-3 rounded-lg border-l-4 flex items-start gap-2 text-sm ${
-                                alert.type === 'crisis' ? 'bg-red-50 border-red-500 text-red-800' :
-                                alert.type === 'warning' ? 'bg-yellow-50 border-yellow-400 text-yellow-800' :
-                                'bg-blue-50 border-blue-400 text-blue-800'
-                            }`}>
+                            <div key={i} className={`p-3 rounded-lg border-l-4 flex items-start gap-2 text-sm ${alert.type === 'crisis' ? 'bg-red-50 border-red-500 text-red-800' :
+                                    alert.type === 'warning' ? 'bg-yellow-50 border-yellow-400 text-yellow-800' :
+                                        'bg-blue-50 border-blue-400 text-blue-800'
+                                }`}>
                                 <span className="text-lg">{alert.icon}</span>
                                 <div>
                                     <p className="font-bold text-sm">{alert.title}</p>

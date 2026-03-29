@@ -274,17 +274,50 @@ const GameConfig = {
     // LOGISTICS — Vehicle fleet and customer delivery points
     // -------------------------------------------------------------------------
     logistics: {
-        vehicleBaseCapacity: 1200,
-        vehicleCapacityRange: [600, 2000], // [min, max] units per vehicle
-        vehicleSpeedRange: [40, 100],       // [min, max] km/h
+        truckTypes: {
+            small: {
+                id: 'small',
+                name: 'Small Truck',
+                capacity: 500,
+                maxStops: 4,
+                baseCost: 1000,
+                costPerKm: 2.5,
+                icon: '🚚'
+            },
+            big: {
+                id: 'big',
+                name: 'Big Truck',
+                capacity: 1100,
+                maxStops: 8,
+                baseCost: 2500,
+                costPerKm: 5.0,
+                icon: '🚛'
+            }
+        },
+        lostSalesPenalty: 10, // ₺ per unit
 
         // Customer delivery locations (fixed coordinates on the logistics map)
         customers: [
-            { id: 'M001', name: 'M001', demand: 600, x: 10, y: 40 },
-            { id: 'M002', name: 'M002', demand: 350, x: 25, y: 65 },
-            { id: 'M003', name: 'M003', demand: 420, x: 55, y: 30 },
-            { id: 'M004', name: 'M004', demand: 280, x: 70, y: 55 },
-            { id: 'M005', name: 'M005', demand: 500, x: 85, y: 20 }
+            { id: 'M001', name: 'Istanbul', demand: 600, x: 15, y: 20 },
+            { id: 'M002', name: 'Ankara', demand: 450, x: 45, y: 35 },
+            { id: 'M003', name: 'Izmir', demand: 400, x: 10, y: 55 },
+            { id: 'M004', name: 'Antalya', demand: 350, x: 30, y: 75 },
+            { id: 'M005', name: 'Bursa', demand: 380, x: 20, y: 30 },
+            { id: 'M006', name: 'Adana', demand: 310, x: 60, y: 75 },
+            { id: 'M007', name: 'Konya', demand: 280, x: 40, y: 60 },
+            { id: 'M008', name: 'Gaziantep', demand: 290, x: 70, y: 80 },
+            { id: 'M009', name: 'Kayseri', demand: 250, x: 55, y: 50 },
+            { id: 'M010', name: 'Samsun', demand: 220, x: 60, y: 15 },
+            { id: 'M011', name: 'Trabzon', demand: 210, x: 80, y: 20 },
+            { id: 'M012', name: 'Erzurum', demand: 180, x: 85, y: 35 },
+            { id: 'M013', name: 'Van', demand: 160, x: 95, y: 55 },
+            { id: 'M014', name: 'Diyarbakir', demand: 240, x: 80, y: 70 },
+            { id: 'M015', name: 'Urfa', demand: 230, x: 75, y: 80 },
+            { id: 'M016', name: 'Mersin', demand: 260, x: 55, y: 80 },
+            { id: 'M017', name: 'Malatya', demand: 190, x: 70, y: 55 },
+            { id: 'M018', name: 'Eskisehir', demand: 200, x: 30, y: 40 },
+            { id: 'M019', name: 'Denizli', demand: 170, x: 20, y: 65 },
+            { id: 'M020', name: 'Maras', demand: 150, x: 65, y: 70 }
         ]
     },
 
@@ -352,6 +385,36 @@ const GameConfig = {
 // editing a config value automatically reflects in the starting state.
 // =============================================================================
 
+// Helper to dynamically generate random demands summing to target
+function generateActiveDemands(targetDemand, minLocations = 12, maxLocations = 17) {
+    const customers = GameConfig.logistics.customers;
+    const numLocations = Math.floor(Math.random() * (maxLocations - minLocations + 1)) + minLocations;
+
+    // Select unique locations
+    const shuffled = [...customers].sort(() => 0.5 - Math.random());
+    const selected = shuffled.slice(0, numLocations);
+
+    // Distribute totalUnits based on random weighting
+    let weights = selected.map(() => Math.random() * 0.5 + 0.5);
+    let totalWeight = weights.reduce((sum, w) => sum + w, 0);
+
+    let demands = {};
+    let currentSum = 0;
+
+    selected.forEach((c, index) => {
+        if (index === selected.length - 1) {
+            demands[c.id] = targetDemand - currentSum;
+        } else {
+            let demand = Math.round((weights[index] / totalWeight) * targetDemand);
+            if (demand < 10) demand = 10;
+            demands[c.id] = demand;
+            currentSum += demand;
+        }
+    });
+
+    return demands;
+}
+
 function createInitialGameState() {
     return {
         currentTurn: 1,
@@ -365,6 +428,7 @@ function createInitialGameState() {
         },
 
         systemRequirement: 2000,    // Simulated demand target for the turn
+        activeDemands: generateActiveDemands(2000, 12, 17),  // Dynamic demands for this round
 
         // Track which roles have submitted their decisions this turn
         completedModules: {

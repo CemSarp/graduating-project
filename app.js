@@ -275,7 +275,9 @@ function App() {
 
         // ── PHASE 4: Sales realization ──
         const availableFinishedProducts = gameState.inventory.finishedProducts;
-        const unitsSold = Math.min(actualDemand, availableFinishedProducts);
+        // Logistics constraint: You can only sell what you actually delivered to customers
+        const logisticsDelivered = lg.totalDelivered !== undefined ? lg.totalDelivered : 0;
+        const unitsSold = Math.min(actualDemand, availableFinishedProducts, logisticsDelivered);
         const lostSales = Math.max(0, actualDemand - unitsSold);
 
         const priceMultiplier = getPriceMultiplier(strategicChoices);
@@ -293,7 +295,8 @@ function App() {
         const holdingCostPurch = pu.financials ? (pu.financials.holdingCost || 0) : 0;
         const overflowPenalty = pu.financials ? (pu.financials.overflowPenalty || 0) : 0;
 
-        const totalCosts = productionCost + purchasingCost + logisticsCost + strategicCosts;
+        const lostSalesPenalty = lostSales * (LOGISTICS_CONFIG.lostSalesPenalty || 10);
+        const totalCosts = productionCost + purchasingCost + logisticsCost + strategicCosts + lostSalesPenalty;
         const roundProfitLoss = revenue - totalCosts;
 
         // Update financials
@@ -308,6 +311,7 @@ function App() {
             logistics: logisticsCost,
             sales: strategicCosts,
             strategic: strategicCosts,
+            lostSalesPenalty: lostSalesPenalty,
             total: totalCosts
         }];
 
@@ -333,7 +337,8 @@ function App() {
             alerts.push({ type: 'crisis', icon: '⚡', title: `Purchasing Crisis: ${pu.crisis.name}`, message: pu.crisis.effect });
         }
         if (lostSales > 0) {
-            alerts.push({ type: 'warning', icon: '⚠️', title: 'Lost Sales', message: `${lostSales} units of demand could not be fulfilled.` });
+            const penaltyMsg = lostSalesPenalty > 0 ? ` Penalty: ₺${lostSalesPenalty.toLocaleString()} applied.` : '';
+            alerts.push({ type: 'warning', icon: '⚠️', title: 'Lost Sales', message: `${lostSales} units could not be fulfilled.${penaltyMsg}` });
         }
         if (pu.projections && (pu.projections.boxShortage > 0 || pu.projections.labelShortage > 0)) {
             alerts.push({ type: 'warning', icon: '📦', title: 'Material Shortage', message: `Boxes: ${pu.projections.boxShortage || 0}, Labels: ${pu.projections.labelShortage || 0} units short.` });
@@ -601,6 +606,8 @@ function App() {
         setGameState({
             ...gameState,
             systemRequirement: forecast,  // Production & Purchasing see only the forecast
+            // Regenerate random target demands for Logistics summing to the new forecast
+            activeDemands: typeof generateActiveDemands === 'function' ? generateActiveDemands(forecast, 12, 17) : {},
             salesData: {
                 ...gameState.salesData,
                 currentForecast: forecast,
@@ -791,43 +798,32 @@ function App() {
     };
 
     const handleLogisticsDecision = (decision) => {
-        const { totalRouteDistance, calculatedTransportCost, selectedCustomers, vehicleCapacity, vehicleSpeed } = decision;
+        const { fleet: fleetPlan, transportCost, totalDelivered, totalDemandTarget, efficiency } = decision;
 
-        // Calculate efficiency for this logistics decision
-        const BASE_COST = 5000;
-        const COST_PER_KM = 25;
-        const estimatedMinimumCost = selectedCustomers.length > 1
-            ? (BASE_COST + (totalRouteDistance * 0.7 * COST_PER_KM))
-            : BASE_COST;
-
-        // Apply logistics bonus from sales strategic decisions + fleet upgrade investment
+        // Apply logistics cost discounts (strategic / investment bonuses)
         const logisticsBonus = getLogisticsBonus(gameState.salesData.strategicDecisions);
         const investmentEffects = getActiveInvestmentEffects(gameState);
         const fleetReduction = (investmentEffects && investmentEffects.transportCostReduction) || 0;
         const totalLogisticsDiscount = Math.min(0.5, logisticsBonus + fleetReduction); // cap at 50%
-        const adjustedCost = Math.round(calculatedTransportCost * (1 - totalLogisticsDiscount));
-
-        const efficiency = adjustedCost > 0 && selectedCustomers.length > 1
-            ? Math.min(1, estimatedMinimumCost / adjustedCost)
-            : 0;
+        const adjustedCost = Math.round((transportCost || 0) * (1 - totalLogisticsDiscount));
 
         // Store logistics history
         const newLogisticsHistory = [...gameState.logistics.history, {
             turn: gameState.currentTurn,
-            routeDistance: totalRouteDistance,
             transportCost: adjustedCost,
-            efficiency,
-            customerCount: selectedCustomers.length
+            totalDelivered: totalDelivered || 0,
+            efficiency: efficiency || 0,
+            truckCount: (fleetPlan || []).length
         }];
 
-        // Store logistics results for round resolution — NO net worth update
+        // Store logistics results for round resolution — NO net worth update here
         setRoundDecisions(prev => ({
             ...prev,
             logistics: {
-                routeDistance: totalRouteDistance,
                 transportCost: adjustedCost,
-                efficiency,
-                customerCount: selectedCustomers.length
+                totalDelivered: totalDelivered || 0,
+                fleet: fleetPlan || [],
+                efficiency: efficiency || 0
             }
         }));
 

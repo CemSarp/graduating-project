@@ -1,7 +1,7 @@
 // Turkey Map Component for Route Visualization
-function TurkeyMap({ customers, selectedCustomers, onCustomerClick, routeOrder, vehicleSpeed }) {
+function TurkeyMap({ customers, selectedCustomers, onCustomerClick, routeOrder, vehicleSpeed, assignedCustomers = new Set() }) {
     // Map dimensions - reduced height to minimize vertical space
-    const mapWidth = 500;
+    const mapWidth = 1000;
     const mapHeight = 400;
 
     // Coordinate bounds - find actual min/max from customer coordinates
@@ -88,15 +88,39 @@ function TurkeyMap({ customers, selectedCustomers, onCustomerClick, routeOrder, 
                     width="100%"
                     height={mapHeight}
                     viewBox={`0 0 ${mapWidth} ${mapHeight}`}
-                    className="bg-gradient-to-br from-blue-50 to-green-50"
-                    style={{ maxHeight: '400px', minHeight: '300px', display: 'block' }}
+                    className="bg-gradient-to-br from-blue-50 to-blue-100"
+                    style={{ maxHeight: '500px', minHeight: '350px', display: 'block' }}
                     preserveAspectRatio="xMidYMid meet"
                 >
+                    <defs>
+                        <pattern id="dotPattern" x="0" y="0" width="20" height="20" patternUnits="userSpaceOnUse">
+                            <circle cx="2" cy="2" r="1.5" fill="#94a3b8" opacity="0.3" />
+                        </pattern>
+                        {/* Arrow marker definition */}
+                        <marker
+                            id="arrowhead"
+                            markerWidth="10"
+                            markerHeight="10"
+                            refX="9"
+                            refY="3"
+                            orient="auto"
+                        >
+                            <polygon points="0 0, 10 3, 0 6" fill="#667eea" />
+                        </marker>
+                    </defs>
+
                     {/* Map background - entire area */}
                     <rect
                         width={mapWidth}
                         height={mapHeight}
-                        fill="#e8f4f8"
+                        fill="#e0f2fe"
+                    />
+                    
+                    {/* Coordination Dots Background */}
+                    <rect
+                        width={mapWidth}
+                        height={mapHeight}
+                        fill="url(#dotPattern)"
                     />
 
                     {/* Roads */}
@@ -136,38 +160,39 @@ function TurkeyMap({ customers, selectedCustomers, onCustomerClick, routeOrder, 
                         );
                     })}
 
-                    {/* Arrow marker definition */}
-                    <defs>
-                        <marker
-                            id="arrowhead"
-                            markerWidth="10"
-                            markerHeight="10"
-                            refX="9"
-                            refY="3"
-                            orient="auto"
-                        >
-                            <polygon points="0 0, 10 3, 0 6" fill="#667eea" />
-                        </marker>
-                    </defs>
-
                     {/* Customer markers */}
                     {customers.map((customer) => {
                         const isSelected = selectedCustomers.includes(customer.id);
                         const routeIndex = routeSequence.indexOf(customer.id);
                         const isInRoute = routeIndex !== -1;
+                        const isAssigned = assignedCustomers.has(customer.id);  // Already in another fleet truck
+
+                        // Determine fill color:
+                        // Purple = selected for current route
+                        // Green  = selected (not yet ordered)
+                        // Orange = already assigned to another truck (locked)
+                        // Light  = default, unselected
+                        let fillColor = '#e2e8f0';
+                        if (isAssigned) fillColor = '#f97316';          // orange-500
+                        else if (isInRoute) fillColor = '#667eea';      // blue/purple route
+                        else if (isSelected) fillColor = '#48bb78';     // green selected
+
+                        const radius = isSelected || isAssigned ? 12 : 8;
+                        const strokeColor = isAssigned ? '#c2410c' : (isSelected ? '#2d3748' : '#718096');
+                        const opacity = isAssigned ? 0.75 : 1;
 
                         return (
-                            <g key={customer.id}>
+                            <g key={customer.id} opacity={opacity}>
                                 {/* Customer circle */}
                                 <circle
                                     cx={scaleX(customer.x)}
                                     cy={scaleY(customer.y)}
-                                    r={isSelected ? 12 : 8}
-                                    fill={isSelected ? (isInRoute ? "#667eea" : "#48bb78") : "#e2e8f0"}
-                                    stroke={isSelected ? "#2d3748" : "#718096"}
-                                    strokeWidth={isSelected ? 2 : 1}
-                                    className="cursor-pointer hover:opacity-80"
-                                    onClick={() => onCustomerClick(customer.id)}
+                                    r={radius}
+                                    fill={fillColor}
+                                    stroke={strokeColor}
+                                    strokeWidth={isSelected || isAssigned ? 2 : 1}
+                                    className={isAssigned ? 'cursor-not-allowed' : 'cursor-pointer hover:opacity-80'}
+                                    onClick={() => !isAssigned && onCustomerClick(customer.id)}
                                 />
 
                                 {/* Route number label */}
@@ -193,6 +218,32 @@ function TurkeyMap({ customers, selectedCustomers, onCustomerClick, routeOrder, 
                                 >
                                     {customer.name}
                                 </text>
+                                
+                                {/* Assigned/locked lock icon */}
+                                {isAssigned && (
+                                    <text
+                                        x={scaleX(customer.x)}
+                                        y={scaleY(customer.y) - 18}
+                                        textAnchor="middle"
+                                        fontSize="11"
+                                        className="pointer-events-none"
+                                    >
+                                        🔒
+                                    </text>
+                                )}
+
+                                {/* Demand label */}
+                                {customer.demand > 0 && (
+                                    <text
+                                        x={scaleX(customer.x)}
+                                        y={scaleY(customer.y) + 38}
+                                        textAnchor="middle"
+                                        className="text-[10px] font-bold fill-gray-500 pointer-events-none"
+                                        fontSize="9"
+                                    >
+                                        📦 {customer.demand} units
+                                    </text>
+                                )}
                             </g>
                         );
                     })}
@@ -210,8 +261,12 @@ function TurkeyMap({ customers, selectedCustomers, onCustomerClick, routeOrder, 
                     <span>In Route</span>
                 </div>
                 <div className="flex items-center gap-2">
+                    <div className="w-4 h-4 rounded-full bg-orange-500 border-2 border-orange-700"></div>
+                    <span>Assigned (another truck)</span>
+                </div>
+                <div className="flex items-center gap-2">
                     <div className="w-4 h-4 rounded-full bg-gray-300 border border-gray-500"></div>
-                    <span>Not Selected</span>
+                    <span>Available</span>
                 </div>
             </div>
         </div>
