@@ -413,6 +413,12 @@ function LogisticsScreen({ gameState, onSubmitDecision, onBackToHome }) {
                             
                             <button
                                 onClick={() => {
+                                    if (fleet.length === 0) {
+                                        const confirmed = window.confirm(
+                                            'You have not deployed any trucks. All demand will be unmet and a penalty will apply. Submit anyway?'
+                                        );
+                                        if (!confirmed) return;
+                                    }
                                     onSubmitDecision({
                                         fleet,
                                         transportCost: totalFleetCost,
