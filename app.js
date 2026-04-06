@@ -457,12 +457,6 @@ function App() {
             const nextTurn = gameState.currentTurn + 1;
             let nextPurchasingState = { ...gameState.purchasing, currentTurn: nextTurn };
 
-            // Dynamic budget: 25% of company net worth or 10k minimum
-            nextPurchasingState.budget = Math.max(
-                PURCHASING_CONFIG.budgetLimit || 10000,
-                Math.floor(gameState.financials.netWorth * PURCHASING_CONFIG.budgetNetWorthRatio)
-            );
-
             // Process arriving materials
             let newlyArrived = [];
             let stillPending = [];
@@ -783,7 +777,6 @@ function App() {
             ...gameState,
             purchasing: {
                 ...gameState.purchasing,
-                budget: gameState.purchasing.budget - grandTotal,
                 history: newHistory,
                 totalCost: gameState.purchasing.totalCost + grandTotal,
                 pendingOrders: stillPending,

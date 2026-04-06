@@ -7,7 +7,6 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
 
     const currentTurn = gameState.purchasing.currentTurn;
     const { boxes: boxInventory, labels: labelInventory } = gameState.inventory;
-    const budget = gameState.purchasing.budget;
     const pendingOrders = gameState.purchasing.pendingOrders || [];
 
     // Dynamic Requirement — aligned with production/sales
@@ -38,9 +37,11 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
         const baseTotal = qty * supplier.prices[material];
 
         let bulkDiscountRate = 0;
-        for (const tier of PURCHASING_CONFIG.discountTiers) {
-            if (qty >= tier.minQuantity) {
-                bulkDiscountRate = tier.discount;
+        if (supplier.discountTiers) {
+            for (const tier of supplier.discountTiers) {
+                if (qty >= tier.minQuantity) {
+                    bulkDiscountRate = tier.discount;
+                }
             }
         }
 
@@ -102,7 +103,7 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
     const grandTotalPreview = finalTotalCost + warehouseUpgradeCost + projectedStorageCost;
 
     // Validation
-    const isValid = (boxQty > 0 || labelQty > 0 || arrivingThisTurn.length > 0 || warehouseUpgrade !== null) && grandTotalPreview <= budget;
+    const isValid = (boxQty > 0 || labelQty > 0 || arrivingThisTurn.length > 0 || warehouseUpgrade !== null);
     const boxValid = boxQty === 0 || (boxQty > 0 && boxOrder.supplierId);
     const labelValid = labelQty === 0 || (labelQty > 0 && labelOrder.supplierId);
 
@@ -154,7 +155,7 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                 <div className="bg-white rounded-xl card-shadow p-6 flex justify-between items-center">
                     <div>
                         <h1 className="text-3xl font-bold text-gray-800">🛒 Purchasing Management</h1>
-                        <p className="text-gray-600 mt-1">Turn {currentTurn} / {GAME_CONFIG.totalTurns} | Budget: <span className="font-bold text-green-600">₺{budget.toLocaleString()}</span></p>
+                        <p className="text-gray-600 mt-1">Turn {currentTurn} / {GAME_CONFIG.totalTurns}</p>
                     </div>
                     <button
                         onClick={onBackToHome}
@@ -282,7 +283,7 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
 
                         {/* Warning */}
                         <div className="p-2 bg-amber-50 border-l-2 border-amber-400 text-xs text-amber-800 rounded mt-2">
-                            ⚠️ Does not account for budget, warehouse capacity limits, or lead time delays.
+                            ⚠️ Does not account for warehouse capacity limits, or lead time delays.
                         </div>
 
                         {/* Cards */}
@@ -294,6 +295,9 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                         <p className="text-lg font-bold text-amber-700">{boxPurchaseAdvice.Q}</p>
                                         {boxPurchaseAdvice.supplier && (
                                             <p className="text-xs font-semibold text-amber-800 mt-1">{boxPurchaseAdvice.supplier.name}</p>
+                                        )}
+                                        {(boxPurchaseAdvice.Q + boxInventory) > warehouseCapacity && (
+                                            <p className="text-[10px] text-red-600 font-bold mt-1">⚠️ Exceeds Capacity</p>
                                         )}
                                     </>
                                 ) : (
@@ -309,6 +313,9 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                         {labelPurchaseAdvice.supplier && (
                                             <p className="text-xs font-semibold text-blue-800 mt-1">{labelPurchaseAdvice.supplier.name}</p>
                                         )}
+                                        {(labelPurchaseAdvice.Q + labelInventory) > warehouseCapacity && (
+                                            <p className="text-[10px] text-red-600 font-bold mt-1">⚠️ Exceeds Capacity</p>
+                                        )}
                                     </>
                                 ) : (
                                     <p className="text-sm font-semibold text-green-600">Stock OK</p>
@@ -322,12 +329,17 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                 <p className="font-semibold text-gray-800">How this works</p>
 
                                 <p>
-                                    The advisor calculates exact needs by subtracting current stock and in-transit orders from the projected demand.
+                                    <strong>EOQ Model:</strong> The advisor calculates the Economic Order Quantity (EOQ) which balances the flat Ordering Cost against Inventory Holding Costs to find the optimal batch size.
                                 </p>
 
                                 <p>
-                                    It evaluates all suppliers and bulk discount tiers to find the most cost-efficient order size, balancing purchase cost against inventory holding costs.
+                                    <strong>Stockout Penalty:</strong> It evaluates supplier lead times. If a supplier is too slow and causes a stockout, a heavy financial penalty is added to their algorithmic cost calculation.
                                 </p>
+
+                                <p>
+                                    Finally, it mathematically compares all eligible batches across different supplier discount tiers to find the most cost-efficient choice per unit.
+                                </p>
+
                             </div>
                         )}
                     </div>
@@ -403,10 +415,16 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                             <h4 className="font-bold text-gray-700 mb-3">🔎 Cost Preview</h4>
                             <div className="space-y-1 text-sm">
                                 {boxCosts.base > 0 && (
-                                    <div className="flex justify-between">
-                                        <span className="text-gray-600">Box Order Cost:</span>
-                                        <span className="font-bold">₺{boxCosts.base.toLocaleString()}</span>
-                                    </div>
+                                    <>
+                                        <div className="flex justify-between">
+                                            <span className="text-gray-600">Box Order Cost:</span>
+                                            <span className="font-bold">₺{boxCosts.base.toLocaleString()}</span>
+                                        </div>
+                                        <div className="flex justify-between text-gray-500 pl-4">
+                                            <span className="text-xs">↳ Setup Fee:</span>
+                                            <span className="text-xs">₺{PURCHASING_CONFIG.orderingCost.toLocaleString()}</span>
+                                        </div>
+                                    </>
                                 )}
                                 {boxCosts.discountAmount > 0 && (
                                     <div className="flex justify-between text-blue-600 pl-4">
@@ -415,10 +433,16 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                     </div>
                                 )}
                                 {labelCosts.base > 0 && (
-                                    <div className="flex justify-between mt-1">
-                                        <span className="text-gray-600">Label Order Cost:</span>
-                                        <span className="font-bold">₺{labelCosts.base.toLocaleString()}</span>
-                                    </div>
+                                    <>
+                                        <div className="flex justify-between mt-1">
+                                            <span className="text-gray-600">Label Order Cost:</span>
+                                            <span className="font-bold">₺{labelCosts.base.toLocaleString()}</span>
+                                        </div>
+                                        <div className="flex justify-between text-gray-500 pl-4">
+                                            <span className="text-xs">↳ Setup Fee:</span>
+                                            <span className="text-xs">₺{PURCHASING_CONFIG.orderingCost.toLocaleString()}</span>
+                                        </div>
+                                    </>
                                 )}
                                 {labelCosts.discountAmount > 0 && (
                                     <div className="flex justify-between text-blue-600 pl-4">
@@ -454,13 +478,10 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                 )}
                                 <div className="flex justify-between mt-2 pt-2 border-t border-gray-300">
                                     <span className="text-gray-800 font-bold">Grand Total:</span>
-                                    <span className={`font-bold ${grandTotalPreview > budget ? 'text-red-600' : 'text-purple-600'}`}>
+                                    <span className="font-bold text-purple-600">
                                         ₺{grandTotalPreview.toLocaleString()}
                                     </span>
                                 </div>
-                                {grandTotalPreview > budget && (
-                                    <p className="text-xs text-red-600 font-bold text-right">Exceeds Budget!</p>
-                                )}
                             </div>
                         </div>
 
@@ -510,6 +531,7 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                         <th className="px-2 py-2">Box ₺</th>
                                         <th className="px-2 py-2">Label ₺</th>
                                         <th className="px-2 py-2">Lead Time</th>
+                                        <th className="px-2 py-2">Discounts</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -523,6 +545,12 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                                     {s.leadTime} turn
                                                 </span>
                                             </td>
+                                            <td className="px-2 py-2 text-xs">
+                                                {s.discountTiers.filter(t => t.discount > 0).map(t => (
+                                                    <div key={t.minQuantity}>{t.minQuantity}+ units: {t.discount * 100}%</div>
+                                                ))}
+                                                {s.discountTiers.filter(t => t.discount > 0).length === 0 && 'None'}
+                                            </td>
                                         </tr>
                                     ))}
                                 </tbody>
@@ -532,10 +560,7 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                             ⏰ Lead time = turns until delivery. 1 turn = arrives next turn.
                         </p>
                         <p className="text-xs text-gray-500 mt-3 italic">
-                            <strong>💰 Discount 1:</strong> Same supplier = 10% Off
-                        </p>
-                        <p className="text-xs text-gray-500 mt-3 italic">
-                            <strong>💰 Discount 2:</strong> Bulk Volume: {PURCHASING_CONFIG.discountTiers[1].minQuantity}+ units = {(PURCHASING_CONFIG.discountTiers[1].discount * 100)}% Off | {PURCHASING_CONFIG.discountTiers[2].minQuantity}+ units = {(PURCHASING_CONFIG.discountTiers[2].discount * 100)}% Off.
+                            <strong>🤝 Same Supplier:</strong> Order both items from the same supplier = 10% Extra Off Final Total!
                         </p>
                     </div>
 

@@ -92,79 +92,101 @@ const GameConfig = {
     // PURCHASING — Budget rules, warehouse, suppliers, and crises
     // -------------------------------------------------------------------------
     purchasing: {
-        orderingCost: 0,          // ₺ fixed cost per purchase order placed (removed in favor of discounts)
-        budgetLimit: 10000,         // Minimum budget per turn (floor for dynamic budget)
-        budgetNetWorthRatio: 0.25,  // Actual budget = max(budgetLimit, netWorth × this)
+        orderingCost: 1000,          // ₺ fixed cost per purchase order (encourages EOQ batching)
         holdingCostPerUnit: 1.25,   // ₺ blended default (for backwards compat); use per-material below
         holdingCostBox: 1.5,        // ₺ per box held in warehouse per turn
         holdingCostLabel: 1.0,      // ₺ per label held in warehouse per turn
         overflowPenaltyPerUnit: 5,  // ₺ extra per unit stored beyond warehouse capacity
 
-        // Bulk Order Discount Tiers
-        discountTiers: [
-            { minQuantity: 0, discount: 0 },
-            { minQuantity: 1000, discount: 0.05 }, // 5% off
-            { minQuantity: 2000, discount: 0.10 }  // 10% off
-        ],
-
-        // Purchasing Advice Model (Inventory-Aware, Discount + Holding Cost)
+        // Purchasing Advice Model (EOQ + Quantity Discount + Stockout Penalty)
         // -------------------------------------------------------------------
-        // Evaluates suppliers × discount tiers against NET demand after
-        // subtracting current stock and pending arrivals.
-        // Adds estimation noise so the number is directional, not exact.
-        //
-        // context = { currentStock, pendingArrivals, finishedProducts, demandFactor }
-
         calculatePurchaseAdvice: (demand, holdingCost, materialType, context) => {
             const ctx = context || {};
-            const demandFactor = ctx.demandFactor || 1.1; // slight buffer for uncertainty
+            const demandFactor = ctx.demandFactor || 1.0;
             const currentStock = ctx.currentStock || 0;
             const pendingArrivals = ctx.pendingArrivals || 0;
             const finishedProducts = ctx.finishedProducts || 0;
 
-            // Effective demand accounts for safety buffer
             const effectiveDemand = Math.round(demand * demandFactor);
 
-            // Net demand subtracts what we already have or is on the way
-            const netDemand = Math.max(0, effectiveDemand - currentStock - pendingArrivals);
+            // Calculate how many finished goods will survive this round's sales
+            const leftoverFinishedGoods = Math.max(0, finishedProducts - demand);
 
-            // If we already have enough stock, suggest no purchase
+            // Raw materials needed for NEXT round's production
+            const nextRoundRawNeed = Math.max(0, effectiveDemand - leftoverFinishedGoods);
+
+            // Net demand subtracts raw materials we already have or that are arriving
+            const netDemand = Math.max(0, nextRoundRawNeed - currentStock - pendingArrivals);
+
             if (netDemand <= 0) {
-                return { supplier: null, Q: 0, netDemand: 0, reason: 'Stock and pending arrivals cover projected demand.' };
+                return { supplier: null, Q: 0, netDemand: 0, reason: 'Stock covers demand.' };
             }
 
+            // Variables for EOQ mathematically
+            const S = GameConfig.purchasing.orderingCost || 2500;
+            const D = effectiveDemand; // Demand per turn
+            const H = holdingCost;
+
+            // Global stockout penalty
+            const lostSalesPenalty = (GameConfig.logistics && GameConfig.logistics.lostSalesPenalty) ? GameConfig.logistics.lostSalesPenalty : 10;
+
             let bestOption = null;
-            let lowestCost = Infinity;
+            let lowestEvaluatedCost = Infinity;
 
             for (const supplier of GameConfig.purchasing.suppliers) {
-                for (const tier of GameConfig.purchasing.discountTiers) {
-                    const Q = Math.max(netDemand, tier.minQuantity);
-                    let unitPrice = supplier.prices[materialType];
-                    unitPrice *= (1 - tier.discount);
+                // Stockout Evaluation (if stock is 0, lead time 3 means 2 missing turns of production)
+                let stockoutUnits = 0;
+                if (supplier.leadTime > 1) {
+                    const turnsMissed = supplier.leadTime - 1;
+                    const requiredBeforeArrival = turnsMissed * D;
 
+                    // The factory can keep producing if we have raw materials, 
+                    // AND any leftover finished goods can satisfy demand while production is halted.
+                    const survivalBuffer = currentStock + leftoverFinishedGoods;
+                    stockoutUnits = Math.max(0, requiredBeforeArrival - survivalBuffer);
+                }
+
+                for (const tier of supplier.discountTiers) {
+                    // Classical Theoretical EOQ
+                    const theoreticalEOQ = Math.round(Math.sqrt((2 * D * S) / H));
+
+                    let candidateQ;
+                    if (theoreticalEOQ < tier.minQuantity) {
+                        candidateQ = Math.max(netDemand, tier.minQuantity);
+                    } else {
+                        candidateQ = Math.max(netDemand, theoreticalEOQ);
+                    }
+
+                    let unitPrice = supplier.prices[materialType] * (1 - tier.discount);
                     if (supplier.isBundle) {
                         unitPrice *= 0.95;
                     }
 
-                    const purchaseCost = Q * unitPrice;
-                    const excess = Math.max(Q - netDemand, 0);
-                    const holdingPenalty = excess * holdingCost;
-                    const totalCost = purchaseCost + holdingPenalty;
+                    // Fix 1 & 2: Calculate Standard Cost Per Turn
+                    // Cost = (Purchase) + (Setup per turn) + (Holding per turn)
+                    const purchaseCostPerTurn = D * unitPrice;
+                    const setupCostPerTurn = (D / candidateQ) * S;
+                    const holdingCostPerTurn = (candidateQ / 2) * H;
+                    
+                    // Fix 2: Treat stockout penalty as an unamortized hit to the evaluation metric!
+                    const unamortizedStockoutPenalty = stockoutUnits * lostSalesPenalty;
 
-                    if (totalCost < lowestCost) {
-                        lowestCost = totalCost;
-                        bestOption = { supplier, Q };
+                    // Compute overall evaluated cost for comparison
+                    const totalEvaluatedCost = purchaseCostPerTurn + setupCostPerTurn + holdingCostPerTurn + unamortizedStockoutPenalty;
+
+                    if (totalEvaluatedCost < lowestEvaluatedCost) {
+                        lowestEvaluatedCost = totalEvaluatedCost;
+                        bestOption = { supplier, Q: candidateQ };
                     }
                 }
             }
 
             if (!bestOption) return { supplier: null, Q: 0, netDemand, reason: 'No viable option found.' };
 
-            // Return exact optimal calculation
             return { supplier: bestOption.supplier, Q: bestOption.Q, netDemand, reason: null };
         },
 
-        // Warehouse upgrade tiers — players choose and pay construction time
+
         warehouseUpgrades: {
             normal: {
                 name: 'Normal Upgrade',
@@ -189,25 +211,31 @@ const GameConfig = {
                 id: 1,
                 name: 'Alpha Supplies',
                 prices: { boxes: 9, labels: 5.5 },
-                leadTime: 1
+                leadTime: 1,
+                discountTiers: [
+                    { minQuantity: 0, discount: 0 } // No bulk discounts, always high price but arrives instantly
+                ]
             },
             {
                 id: 2,
                 name: 'Beta Materials',
-                prices: { boxes: 8, labels: 4.5 },
-                leadTime: 2
+                prices: { boxes: 7, labels: 4.5 },
+                leadTime: 2,
+                discountTiers: [
+                    { minQuantity: 0, discount: 0 },
+                    { minQuantity: 1500, discount: 0.05 }, // 5% off
+                    { minQuantity: 3000, discount: 0.10 }  // 10% off
+                ]
             },
             {
                 id: 3,
-                name: 'Gamma Corp',
-                prices: { boxes: 7.5, labels: 5 },
-                leadTime: 2
-            },
-            {
-                id: 4,
                 name: 'Delta Traders',
-                prices: { boxes: 5, labels: 3 },
-                leadTime: 3
+                prices: { boxes: 5.5, labels: 3.5 },
+                leadTime: 3,
+                discountTiers: [
+                    { minQuantity: 0, discount: 0 },
+                    { minQuantity: 4000, discount: 0.15 } // Huge discount but requires massive capital and holding risk
+                ]
             }
         ],
 
@@ -474,11 +502,10 @@ function createInitialGameState() {
 
         purchasing: {
             currentTurn: 1,
-            budget: GameConfig.purchasing.budgetLimit,
             history: [],
             totalCost: 0,
             pendingOrders: [],
-            warehouseCapacity: 2000,
+            warehouseCapacity: 4000,
             upgradeCount: 0,
             activeConstruction: null,   // { type: 'normal'|'large', arrivalTurn: number }
             totalHoldingCost: 0
@@ -498,7 +525,7 @@ function createInitialGameState() {
             totalCost: 0,
             // Each player starts with one big truck and one small truck
             ownedFleet: [
-                { id: 'default-big-1',   type: 'big',   label: 'Big Truck #1' },
+                { id: 'default-big-1', type: 'big', label: 'Big Truck #1' },
                 { id: 'default-small-1', type: 'small', label: 'Small Truck #1' }
             ]
         },
