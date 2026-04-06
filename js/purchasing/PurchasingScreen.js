@@ -277,30 +277,39 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                         </div>
 
                         <p className="text-xs text-gray-600 leading-relaxed">
-                            The advisor considers current demand, available inventory, and expected near-term needs.
-                            It balances bulk discounts with inventory cost to suggest a practical order size.
+                            The advisor calculates the mathematically optimal purchase considering current demand, available inventory, bulk discounts, and holding costs.
                         </p>
 
                         {/* Warning */}
                         <div className="p-2 bg-amber-50 border-l-2 border-amber-400 text-xs text-amber-800 rounded mt-2">
-                            ⚠️ Approximate guidance only. Does not account for budget, warehouse capacity limits, or lead time delays.
+                            ⚠️ Does not account for budget, warehouse capacity limits, or lead time delays.
                         </div>
 
                         {/* Cards */}
                         <div className="grid grid-cols-2 gap-2 mt-3">
-                            <div className="p-2 bg-amber-50 rounded border border-amber-200 text-center">
-                                <p className="text-xs text-gray-500">Box</p>
+                            <div className="p-2 bg-amber-50 rounded border border-amber-200 text-center flex flex-col justify-center h-full">
+                                <p className="text-xs text-gray-500">Box Recommendation</p>
                                 {boxPurchaseAdvice.Q > 0 ? (
-                                    <p className="text-lg font-bold text-amber-700">~{boxPurchaseAdvice.Q}</p>
+                                    <>
+                                        <p className="text-lg font-bold text-amber-700">{boxPurchaseAdvice.Q}</p>
+                                        {boxPurchaseAdvice.supplier && (
+                                            <p className="text-xs font-semibold text-amber-800 mt-1">{boxPurchaseAdvice.supplier.name}</p>
+                                        )}
+                                    </>
                                 ) : (
                                     <p className="text-sm font-semibold text-green-600">Stock OK</p>
                                 )}
                             </div>
 
-                            <div className="p-2 bg-blue-50 rounded border border-blue-200 text-center">
-                                <p className="text-xs text-gray-500">Label</p>
+                            <div className="p-2 bg-blue-50 rounded border border-blue-200 text-center flex flex-col justify-center h-full">
+                                <p className="text-xs text-gray-500">Label Recommendation</p>
                                 {labelPurchaseAdvice.Q > 0 ? (
-                                    <p className="text-lg font-bold text-blue-700">~{labelPurchaseAdvice.Q}</p>
+                                    <>
+                                        <p className="text-lg font-bold text-blue-700">{labelPurchaseAdvice.Q}</p>
+                                        {labelPurchaseAdvice.supplier && (
+                                            <p className="text-xs font-semibold text-blue-800 mt-1">{labelPurchaseAdvice.supplier.name}</p>
+                                        )}
+                                    </>
                                 ) : (
                                     <p className="text-sm font-semibold text-green-600">Stock OK</p>
                                 )}
@@ -313,18 +322,11 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                 <p className="font-semibold text-gray-800">How this works</p>
 
                                 <p>
-                                    The advisor estimates how much raw material you actually need by subtracting
-                                    your current stock and any in-transit orders from the projected demand.
+                                    The advisor calculates exact needs by subtracting current stock and in-transit orders from the projected demand.
                                 </p>
 
                                 <p>
-                                    It then evaluates different suppliers and bulk discount tiers to find a
-                                    cost-efficient order size. Ordering more may unlock a cheaper unit price,
-                                    but the excess inventory carries a holding cost.
-                                </p>
-
-                                <p>
-                                    The recommended quantity is approximate (~). Use it as a starting point, not a final decision.
+                                    It evaluates all suppliers and bulk discount tiers to find the most cost-efficient order size, balancing purchase cost against inventory holding costs.
                                 </p>
                             </div>
                         )}

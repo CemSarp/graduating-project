@@ -160,11 +160,8 @@ const GameConfig = {
 
             if (!bestOption) return { supplier: null, Q: 0, netDemand, reason: 'No viable option found.' };
 
-            // Add ±12% fuzzy noise so the user can't blindly copy the number
-            const noise = 1 + (Math.random() * 0.24 - 0.12); // 0.88 – 1.12
-            const fuzzyQ = Math.round(bestOption.Q * noise);
-
-            return { supplier: bestOption.supplier, Q: fuzzyQ, netDemand, reason: null };
+            // Return exact optimal calculation
+            return { supplier: bestOption.supplier, Q: bestOption.Q, netDemand, reason: null };
         },
 
         // Warehouse upgrade tiers — players choose and pay construction time
