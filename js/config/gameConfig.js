@@ -274,6 +274,17 @@ const GameConfig = {
     // LOGISTICS — Vehicle fleet and customer delivery points
     // -------------------------------------------------------------------------
     logistics: {
+        // Company depot — top-left area of the map, ~50 km NW of Istanbul
+        // Istanbul is at (x:15, y:20). 50 km ≈ 5 coordinate units (1 unit = 10 km).
+        depot: {
+            id: 'DEPOT',
+            name: 'Company Base',
+            x: 11,
+            y: 12
+        },
+
+        maxRouteHours: 40,   // Each truck route must complete within 40 hours
+
         truckTypes: {
             small: {
                 id: 'small',
@@ -282,7 +293,8 @@ const GameConfig = {
                 maxStops: 4,
                 baseCost: 1000,
                 costPerKm: 2.5,
-                icon: '🚚'
+                icon: '🚚',
+                purchaseCost: 8000   // One-time cost to buy an additional small truck
             },
             big: {
                 id: 'big',
@@ -291,7 +303,8 @@ const GameConfig = {
                 maxStops: 8,
                 baseCost: 2500,
                 costPerKm: 5.0,
-                icon: '🚛'
+                icon: '🚛',
+                purchaseCost: 18000  // One-time cost to buy an additional big truck
             }
         },
         lostSalesPenalty: 10, // ₺ per unit
@@ -485,7 +498,12 @@ function createInitialGameState() {
         // Logistics history across turns
         logistics: {
             history: [],                 // [{ turn, routeDistance, transportCost, efficiency, customerCount }]
-            totalCost: 0
+            totalCost: 0,
+            // Each player starts with one big truck and one small truck
+            ownedFleet: [
+                { id: 'default-big-1',   type: 'big',   label: 'Big Truck #1' },
+                { id: 'default-small-1', type: 'small', label: 'Small Truck #1' }
+            ]
         },
 
         crisisLog: [],                  // Chronological crisis log across all roles

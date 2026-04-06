@@ -512,7 +512,10 @@ function App() {
                 inventory: nextInventoryState,
                 purchasing: nextPurchasingState,
                 investment: nextInvestment,
-                completedModules: { sales: false, production: false, purchasing: false, logistics: false }
+                completedModules: { sales: false, production: false, purchasing: false, logistics: false },
+                logistics: {
+                    ...gameState.logistics  // preserve ownedFleet across turns
+                }
             });
             setRoundDecisions({});
             setScreen('home');
@@ -798,14 +801,15 @@ function App() {
     };
 
     const handleLogisticsDecision = (decision) => {
-        const { fleet: fleetPlan, transportCost, totalDelivered, totalDemandTarget, efficiency } = decision;
+        const { fleet: fleetPlan, transportCost, totalDelivered, totalDemandTarget, efficiency, truckPurchaseCost, newOwnedFleet } = decision;
 
         // Apply logistics cost discounts (strategic / investment bonuses)
         const logisticsBonus = getLogisticsBonus(gameState.salesData.strategicDecisions);
         const investmentEffects = getActiveInvestmentEffects(gameState);
         const fleetReduction = (investmentEffects && investmentEffects.transportCostReduction) || 0;
         const totalLogisticsDiscount = Math.min(0.5, logisticsBonus + fleetReduction); // cap at 50%
-        const adjustedCost = Math.round((transportCost || 0) * (1 - totalLogisticsDiscount));
+        const adjustedRouteCost = Math.round((transportCost || 0) * (1 - totalLogisticsDiscount));
+        const adjustedCost = adjustedRouteCost + (truckPurchaseCost || 0); // purchase cost is NOT discounted
 
         // Store logistics history
         const newLogisticsHistory = [...gameState.logistics.history, {
@@ -832,7 +836,8 @@ function App() {
             completedModules: { ...gameState.completedModules, logistics: true },
             logistics: {
                 history: newLogisticsHistory,
-                totalCost: gameState.logistics.totalCost + adjustedCost
+                totalCost: gameState.logistics.totalCost + adjustedCost,
+                ownedFleet: newOwnedFleet || gameState.logistics.ownedFleet
             }
             // NOTE: financials NOT updated here — deferred to handleResolveRound
         });
