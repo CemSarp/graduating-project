@@ -248,7 +248,7 @@ function FinalSummary({ gameState, onRestart }) {
                         </div>
                         <div className="text-xs text-gray-500">
                             <p>Holding costs: ₺{gameState.purchasing.totalHoldingCost.toLocaleString()}</p>
-                            <p>Budget remaining: ₺{gameState.purchasing.budget.toLocaleString()}</p>
+                            <p>Warehouse capacity: {gameState.purchasing.warehouseCapacity.toLocaleString()} units</p>
                         </div>
                     </div>
 

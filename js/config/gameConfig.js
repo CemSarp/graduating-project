@@ -17,9 +17,9 @@ const GameConfig = {
     core: {
         totalTurns: 20,
         baseCapacity: 1000,         // Units of production capacity
-        boxCost: 20,                // ₺ cost per box consumed in production
-        labelCost: 5,               // ₺ cost per label consumed in production
-        conversionCost: 15,         // ₺ cost to assemble one finished unit
+        // NOTE: Raw material costs are owned by Purchasing (supplier prices).
+        //       Production only charges conversion cost.
+        conversionCost: 12,         // ₺ cost to assemble one finished unit
         scrapProbability: 0.05,     // 5% chance of a scrap event per turn
         scrapAmount: 0.02,          // 2% of batch scrapped when event fires
     },
@@ -42,7 +42,7 @@ const GameConfig = {
         ],
         demandVariability: 0.15,    // ±15% stochastic noise per turn
         smoothingAlpha: 0.3,        // Exponential-smoothing α factor
-        basePrice: 25,              // ₺ selling price per unit (before multipliers)
+        basePrice: 59,              // ₺ selling price per unit (before multipliers)
         marketGrowthRate: 0.005,    // +0.5% market growth applied to demand each turn
 
         // Strategic decisions players make before submitting a sales forecast.
@@ -56,7 +56,7 @@ const GameConfig = {
                     {
                         value: 'none',
                         label: 'No Strategy',
-                        effect: 'Standard operation, no extra costs or boosts',
+                        effect: 'Standard operation at ₺59/unit, no extra costs or boosts',
                         demandImpact: 0,
                         priceMultiplier: 1.0,
                         logisticsImpact: 0,
@@ -65,10 +65,10 @@ const GameConfig = {
                     },
                     {
                         value: 'basic',
-                        label: 'Basic Strategy (₺5,000)',
-                        effect: '+5% demand, normal pricing, slight quality/logistics boost',
-                        demandImpact: 0.05,
-                        priceMultiplier: 1.0,
+                        label: 'Discount Strategy (₺5,000)',
+                        effect: '+8% demand, discounted pricing (₺53.10/unit), slight quality/logistics boost',
+                        demandImpact: 0.08,
+                        priceMultiplier: 0.90,
                         logisticsImpact: 0.05,
                         scrapReduction: 0.01,
                         cost: 5000
@@ -76,7 +76,7 @@ const GameConfig = {
                     {
                         value: 'premium',
                         label: 'Premium Strategy (₺15,000)',
-                        effect: '+15% demand, premium pricing, high quality/logistics boost',
+                        effect: '+15% demand, premium pricing (₺67.85/unit), high quality/logistics boost',
                         demandImpact: 0.15,
                         priceMultiplier: 1.15,
                         logisticsImpact: 0.10,
@@ -93,9 +93,9 @@ const GameConfig = {
     // -------------------------------------------------------------------------
     purchasing: {
         orderingCost: 1000,          // ₺ fixed cost per purchase order (encourages EOQ batching)
-        holdingCostPerUnit: 1.25,   // ₺ blended default (for backwards compat); use per-material below
-        holdingCostBox: 1.5,        // ₺ per box held in warehouse per turn
-        holdingCostLabel: 1.0,      // ₺ per label held in warehouse per turn
+        holdingCostPerUnit: 0.90,   // ₺ blended default (for backwards compat); use per-material below
+        holdingCostBox: 1.0,        // ₺ per box held in warehouse per turn
+        holdingCostLabel: 0.80,     // ₺ per label held in warehouse per turn
         overflowPenaltyPerUnit: 5,  // ₺ extra per unit stored beyond warehouse capacity
 
         // Purchasing Advice Model (EOQ + Quantity Discount + Stockout Penalty)
@@ -210,7 +210,7 @@ const GameConfig = {
             {
                 id: 1,
                 name: 'Alpha Supplies',
-                prices: { boxes: 9, labels: 5.5 },
+                prices: { boxes: 11, labels: 5.50 },
                 leadTime: 1,
                 discountTiers: [
                     { minQuantity: 0, discount: 0 } // No bulk discounts, always high price but arrives instantly
@@ -219,7 +219,7 @@ const GameConfig = {
             {
                 id: 2,
                 name: 'Beta Materials',
-                prices: { boxes: 7, labels: 4.5 },
+                prices: { boxes: 9, labels: 4.50 },
                 leadTime: 2,
                 discountTiers: [
                     { minQuantity: 0, discount: 0 },
@@ -230,7 +230,7 @@ const GameConfig = {
             {
                 id: 3,
                 name: 'Delta Traders',
-                prices: { boxes: 5.5, labels: 3.5 },
+                prices: { boxes: 7, labels: 3.50 },
                 leadTime: 3,
                 discountTiers: [
                     { minQuantity: 0, discount: 0 },
@@ -266,7 +266,7 @@ const GameConfig = {
     // PRODUCTION — Scrap events that can disrupt a production turn
     // -------------------------------------------------------------------------
     production: {
-        holdingCostFinishedProduct: 2.0, // ₺ per finished product held in warehouse
+        holdingCostFinishedProduct: 2.20, // ₺ per finished product held in warehouse per turn
         crises: [
             {
                 id: 1,

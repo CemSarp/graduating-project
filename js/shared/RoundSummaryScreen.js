@@ -47,8 +47,8 @@ function RoundSummaryScreen({ roundResults, gameState, onContinue }) {
                     <div className="space-y-2 mb-6">
                         {r.alerts.map((alert, i) => (
                             <div key={i} className={`p-3 rounded-lg border-l-4 flex items-start gap-2 text-sm ${alert.type === 'crisis' ? 'bg-red-50 border-red-500 text-red-800' :
-                                    alert.type === 'warning' ? 'bg-yellow-50 border-yellow-400 text-yellow-800' :
-                                        'bg-blue-50 border-blue-400 text-blue-800'
+                                alert.type === 'warning' ? 'bg-yellow-50 border-yellow-400 text-yellow-800' :
+                                    'bg-blue-50 border-blue-400 text-blue-800'
                                 }`}>
                                 <span className="text-lg">{alert.icon}</span>
                                 <div>
@@ -202,8 +202,17 @@ function RoundSummaryScreen({ roundResults, gameState, onContinue }) {
                         <Stat label="Logistics" value={`₺${r.financials.logisticsCost.toLocaleString()}`} color="text-red-600" />
                     </div>
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-3">
-                        <Stat label="Strategic" value={`₺${r.financials.strategicCost.toLocaleString()}`} color="text-purple-600" />
-                        <Stat label="Holding Cost" value={`₺${r.financials.holdingCost.toLocaleString()}`} color="text-orange-600" />
+                        <Stat label="Strategic Decision Cost" value={`₺${r.financials.strategicCost.toLocaleString()}`} color="text-purple-600" />
+                        <Stat
+                            label="Raw Material Holding Cost"
+                            value={`₺${(r.financials.rawMaterialHolding || 0).toLocaleString()}`}
+                            color="text-orange-500"
+                        />
+                        <Stat
+                            label="Finished Goods Holding Cost"
+                            value={`₺${(r.financials.finishedGoodsHolding || 0).toLocaleString()}`}
+                            color="text-orange-700"
+                        />
                         {r.financials.overflowPenalty > 0 && (
                             <Stat label="Overflow Penalty" value={`₺${r.financials.overflowPenalty.toLocaleString()}`} color="text-red-600" />
                         )}

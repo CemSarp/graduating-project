@@ -236,22 +236,7 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
                             </div>
                         )}
                     </div>
-
-                    {/* Submit Button */}
-                    <button
-                        onClick={handleSubmit}
-                        disabled={!isValid}
-                        className={`w-full py-4 rounded-xl font-bold text-lg transition-all ${isValid
-                            ? 'gradient-bg text-white hover:shadow-2xl transform hover:scale-105'
-                            : 'bg-gray-300 text-gray-500 cursor-not-allowed'
-                            }`}
-                    >
-                        {isValid ? 'Confirm Decision and Continue' : 'Please enter a valid MPS'}
-                    </button>
                 </div>
-
-
-
 
 
                 {/* Right Column - MRP Calculations, Forecast */}
@@ -275,6 +260,7 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
                     </div>
 
                     {/* MRP Calculation */}
+                    {/* 
                     <div className="bg-white rounded-xl card-shadow p-6">
                         <div className="flex justify-between items-center mb-4">
                             <h3 className="text-lg font-bold text-gray-800">🧮 MRP Calculation</h3>
@@ -312,6 +298,7 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
                             </div>
                         )}
                     </div>
+                    */}
 
                     {/* Historical Performance */}
                     <div className="bg-white rounded-xl card-shadow p-6">
@@ -352,6 +339,59 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
                             </div>
                         )}
                     </div>
+
+                    {/* Production Cost Preview */}
+
+                    <div className="bg-white rounded-xl card-shadow p-6">
+                        <h3 className="text-lg font-bold text-gray-800 mb-4">💰 Production Cost Preview</h3>
+                        <div className="space-y-2 text-sm">
+                            <div className="flex justify-between p-2 bg-gray-50 rounded">
+                                <span className="text-gray-600">Production Cost ({Math.min(mpsValue, materialCap)} × ₺{GAME_CONFIG.conversionCost}):</span>
+                                <span className="font-bold">₺{(Math.min(mpsValue, materialCap) * GAME_CONFIG.conversionCost).toLocaleString()}</span>
+                            </div>
+                            <div className="flex justify-between p-2 bg-gray-50 rounded">
+                                <span className="text-gray-600">Scrap Loading ({(GAME_CONFIG.scrapAmount * 100).toFixed(0)}% normal rate):</span>
+                                <span className="font-bold text-orange-600">~₺{Math.round(Math.min(mpsValue, materialCap) * GAME_CONFIG.conversionCost * GAME_CONFIG.scrapAmount).toLocaleString()}</span>
+                            </div>
+                            {finishedProducts > 0 && (
+                                <div className="flex justify-between p-2 bg-red-50 rounded">
+                                    <span className="text-gray-600">Finished Goods Holding Cost ({finishedProducts} × ₺{PRODUCTION_CONFIG.holdingCostFinishedProduct}):</span>
+                                    <span className="font-bold text-red-600">₺{(finishedProducts * PRODUCTION_CONFIG.holdingCostFinishedProduct).toLocaleString()}</span>
+                                </div>
+                            )}
+                            {selectedOption.cost > 0 && (
+                                <div className="flex justify-between p-2 bg-purple-50 rounded">
+                                    <span className="text-gray-600">Capacity Investment:</span>
+                                    <span className="font-bold text-purple-600">₺{selectedOption.cost.toLocaleString()}</span>
+                                </div>
+                            )}
+                            <div className="flex justify-between p-2 mt-2 pt-2 border-t border-gray-300">
+                                <span className="font-bold text-gray-800">Estimated Total:</span>
+                                <span className="font-bold text-purple-600">
+                                    ₺{(
+                                        Math.min(mpsValue, materialCap) * GAME_CONFIG.conversionCost +
+                                        finishedProducts * PRODUCTION_CONFIG.holdingCostFinishedProduct +
+                                        selectedOption.cost
+                                    ).toLocaleString()}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+
+
+                    {/* Submit Button */}
+                    <button
+                        onClick={handleSubmit}
+                        disabled={!isValid}
+                        className={`w-full py-4 rounded-xl font-bold text-lg transition-all ${isValid
+                            ? 'gradient-bg text-white hover:shadow-2xl transform hover:scale-105'
+                            : 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                            }`}
+                    >
+                        {isValid ? 'Confirm Decision and Continue' : 'Please enter a valid MPS'}
+                    </button>
+
+
                 </div>
             </div>
         </div>

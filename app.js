@@ -161,12 +161,13 @@ function App() {
         const efficiency = Math.max(0, capacityUtilization - fireRate);
 
         // Calculate costs (stored for round resolution, NOT applied to net worth yet)
-        const materialCost = (mrp.boxesNeeded * GAME_CONFIG.boxCost + mrp.labelsNeeded * GAME_CONFIG.labelCost);
+        // NOTE: Material costs are NOT charged here — they are owned by Purchasing.
+        //       Production only charges: conversion + scrap impact + capacity investment + FG holding.
         const conversionCost = (actualProduction * GAME_CONFIG.conversionCost * costMultiplier);
         const investmentCostVal = capacityInvestment.cost;
-        const holdingRate = GameConfig.production.holdingCostFinishedProduct || 2;
+        const holdingRate = GameConfig.production.holdingCostFinishedProduct || 2.20;
         const holdingCost = gameState.inventory.finishedProducts * holdingRate;
-        const totalCost = materialCost + conversionCost + investmentCostVal + holdingCost;
+        const totalCost = conversionCost + investmentCostVal + holdingCost;
 
         const results = {
             mpsQuantity,
@@ -176,7 +177,6 @@ function App() {
             scrap,
             efficiency,
             costs: {
-                material: materialCost,
                 conversion: conversionCost,
                 investment: investmentCostVal,
                 holding: holdingCost,
@@ -397,6 +397,8 @@ function App() {
                 logisticsCost,
                 strategicCost: strategicCosts,
                 holdingCost: holdingCostPurch + (pd.costs ? pd.costs.holding : 0),
+                rawMaterialHolding: holdingCostPurch,
+                finishedGoodsHolding: pd.costs ? pd.costs.holding : 0,
                 overflowPenalty,
                 roundProfitLoss,
                 netWorth: newNetWorth,
