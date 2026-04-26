@@ -1,13 +1,11 @@
-// Firebase Configuration
-// Replace with your own Firebase project credentials
+// Firebase configuration for Label & Co. multiplayer
 const FIREBASE_CONFIG = {
-    apiKey: "YOUR_API_KEY",
-    authDomain: "YOUR_PROJECT.firebaseapp.com",
-    databaseURL: "https://YOUR_PROJECT-default-rtdb.firebaseio.com",
-    projectId: "YOUR_PROJECT",
-    storageBucket: "YOUR_PROJECT.appspot.com",
-    messagingSenderId: "YOUR_SENDER_ID",
-    appId: "YOUR_APP_ID"
+    apiKey: "AIzaSyA02KuyN4ZQ3WB-uRsl7hE7B-fZR5Rj5Yk",
+    authDomain: "label-and-co.firebaseapp.com",
+    projectId: "label-and-co",
+    storageBucket: "label-and-co.firebasestorage.app",
+    messagingSenderId: "271359598357",
+    appId: "1:271359598357:web:b32e4133a31bd9b99b931c"
 };
 
 // Room code generation
@@ -29,13 +27,3 @@ const ROLE_LABELS = {
     purchasing: { name: 'Purchasing', icon: '🛒', color: 'orange' },
     logistics: { name: 'Logistics', icon: '🚚', color: 'blue' }
 };
-
-// Initialize Firebase if credentials are configured
-try {
-    if (typeof firebase !== 'undefined' && FIREBASE_CONFIG.apiKey !== 'YOUR_API_KEY') {
-        firebase.initializeApp(FIREBASE_CONFIG);
-        console.log('Firebase initialized successfully');
-    }
-} catch (e) {
-    console.warn('Firebase initialization skipped:', e.message);
-}

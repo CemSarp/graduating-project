@@ -1,6 +1,9 @@
 // Main App Component - Orchestrator
 // All configs, helpers, and screen components are loaded via separate <script> tags
 
+// Initialize Firebase service before React renders
+FirebaseService.init();
+
 const SAVE_KEY = 'labelco_save';
 
 function App() {
@@ -25,10 +28,13 @@ function App() {
     const [roundDecisions, setRoundDecisions] = useState({});
     const [sidebarExpanded, setSidebarExpanded] = useState(false);
 
-    // Multiplayer state
+    // Multiplayer state (legacy — kept for single-player backward compat)
     const [gameMode, setGameMode] = useState(null); // 'single' or 'multi'
-    const [multiplayerInfo, setMultiplayerInfo] = useState(null); // { roomCode, playerId, role }
-    const [roomData, setRoomData] = useState(null);
+    const [multiplayerInfo, setMultiplayerInfo] = useState(null); // legacy
+    const [roomData, setRoomData] = useState(null); // legacy
+
+    // Firestore multiplayer state
+    const [sessionInfo, setSessionInfo] = useState(null); // { roomCode, role, playerName, isInstructor }
 
     // Auto-save to localStorage whenever gameState changes (single-player only)
     useEffect(() => {
@@ -40,20 +46,6 @@ function App() {
             }
         }
     }, [gameState, gameMode]);
-
-    // Multiplayer: listen for room updates
-    useEffect(() => {
-        if (gameMode === 'multi' && multiplayerInfo) {
-            MultiplayerSync.onRoomUpdate((data) => {
-                setRoomData(data);
-                if (data.gameState) {
-                    setGameState(data.gameState);
-                }
-            });
-
-            return () => MultiplayerSync.cleanup();
-        }
-    }, [gameMode, multiplayerInfo]);
 
     const handleSelectSinglePlayer = () => {
         setGameMode('single');
@@ -70,14 +62,66 @@ function App() {
         setScreen('lobby');
     };
 
-    const handleMultiplayerGameStart = (info) => {
-        setMultiplayerInfo(info);
-        MultiplayerSync.init(info.roomCode, info.playerId, info.role);
-        if (info.roomData && info.roomData.gameState) {
-            setGameState(info.roomData.gameState);
-        }
-        setScreen('home');
+    // ── Firestore multiplayer handlers ──
+
+    const handleSessionReady = (info) => {
+        // info = { roomCode, role, playerName, isInstructor }
+        setSessionInfo(info);
+        setScreen('waitingRoom');
     };
+
+    const handleGameStart = (initialGameState) => {
+        setGameState(initialGameState);
+        if (sessionInfo && !sessionInfo.isInstructor) {
+            // Route player to their role screen
+            setScreen(sessionInfo.role);
+        } else {
+            // Instructor sees the home screen
+            setScreen('home');
+        }
+    };
+
+    const handleTurnAdvance = (newGameState, newTurn, isCompleted, shouldResolve) => {
+        if (isCompleted) {
+            setGameState(newGameState);
+            setScreen('final');
+            return;
+        }
+
+        if (shouldResolve) {
+            // This is the sales player triggering round resolution
+            // We need to resolve the round with all decisions from Firestore
+            handleResolveRoundMultiplayer();
+            return;
+        }
+
+        // Turn advanced by another player's resolution — update local state
+        setGameState(newGameState);
+        setRoundDecisions({});
+        if (sessionInfo && !sessionInfo.isInstructor) {
+            setScreen(sessionInfo.role);
+        } else {
+            setScreen('home');
+        }
+    };
+
+    // Submit turn decision and navigate to waiting screen (multiplayer)
+    const submitAndWait = (role, decisionData) => {
+        if (gameMode === 'multi' && sessionInfo) {
+            FirebaseService.submitTurn(
+                sessionInfo.roomCode,
+                role,
+                decisionData,
+                gameState.currentTurn
+            ).then(function () {
+                setScreen('waitingForPlayers');
+            }).catch(function (err) {
+                console.error('Failed to submit turn:', err);
+            });
+        }
+    };
+
+    // ── End Firestore multiplayer handlers ──
 
     const handleResumeGame = () => {
         const saved = loadSavedState();
@@ -97,15 +141,9 @@ function App() {
 
     // Helper: check if current player can access a role (multiplayer)
     const canAccessRole = (role) => {
-        if (gameMode !== 'multi' || !multiplayerInfo) return true;
-        return multiplayerInfo.role === role;
-    };
-
-    // Helper: check if role is submitted in multiplayer
-    const isRoleSubmittedMP = (role) => {
-        if (gameMode !== 'multi' || !roomData) return false;
-        const submissions = roomData.submissions && roomData.submissions[`turn${gameState.currentTurn}`];
-        return submissions && submissions[role];
+        if (gameMode !== 'multi' || !sessionInfo) return true;
+        if (sessionInfo.isInstructor) return true;
+        return sessionInfo.role === role;
     };
 
     const handleStartTurn = () => {
@@ -160,9 +198,7 @@ function App() {
         const fireRate = effectiveMPS > 0 ? scrap / effectiveMPS : 0;
         const efficiency = Math.max(0, capacityUtilization - fireRate);
 
-        // Calculate costs (stored for round resolution, NOT applied to net worth yet)
-        // NOTE: Material costs are NOT charged here — they are owned by Purchasing.
-        //       Production only charges: conversion + scrap impact + capacity investment + FG holding.
+        // Calculate costs
         const conversionCost = (actualProduction * GAME_CONFIG.conversionCost * costMultiplier);
         const investmentCostVal = capacityInvestment.cost;
         const holdingRate = GameConfig.production.holdingCostFinishedProduct || 2.20;
@@ -220,13 +256,13 @@ function App() {
             });
         }
 
-        // Store production results for round resolution — NO net worth update
+        // Store production results for round resolution
         setRoundDecisions(prev => ({
             ...prev,
             production: results
         }));
 
-        setGameState({
+        const newState = {
             ...gameState,
             capacity: newCapacity,
             inventory: newInventory,
@@ -238,44 +274,91 @@ function App() {
             completedModules: { ...gameState.completedModules, production: true },
             productionMRP: newProductionMRP,
             crisisLog: newCrisisLog
-            // NOTE: financials NOT updated here — deferred to handleResolveRound
-        });
+        };
 
-        setScreen('home');
+        setGameState(newState);
+
+        // Multiplayer: submit turn and go to waiting screen
+        if (gameMode === 'multi' && sessionInfo) {
+            submitAndWait('production', results);
+        } else {
+            setScreen('home');
+        }
     };
 
     // ═══════════════════════════════════════════════════════════════
     // handleResolveRound — Single-pass round resolution (PHASE 2–5)
-    // Called when ALL modules have submitted. This is the ONLY place
-    // where actual demand is generated, revenue is computed, and
-    // net worth is updated.
     // ═══════════════════════════════════════════════════════════════
     const handleResolveRound = () => {
+        const resolvedState = resolveRound(gameState, roundDecisions);
+        setGameState(resolvedState.newGameState);
+        setRoundResults(resolvedState.results);
+        setScreen('round_summary');
+    };
+
+    // Multiplayer round resolution — called by the sales player when all submitted
+    const handleResolveRoundMultiplayer = () => {
+        // Fetch all decisions from Firestore turn sub-collection
+        const roomCode = sessionInfo.roomCode;
         const turn = gameState.currentTurn;
-        const sd = roundDecisions.sales || {};
-        const pd = roundDecisions.production || {};
-        const pu = roundDecisions.purchasing || {};
-        const lg = roundDecisions.logistics || {};
+
+        FirebaseService.db.collection('sessions').doc(roomCode)
+            .collection('turns').doc(String(turn)).get()
+            .then(function (doc) {
+                if (!doc.exists) {
+                    console.error('Turn document not found');
+                    return;
+                }
+                var turnData = doc.data();
+                var decisions = {
+                    sales: turnData.salesDecision || roundDecisions.sales || {},
+                    production: turnData.productionDecision || roundDecisions.production || {},
+                    purchasing: turnData.purchasingDecision || roundDecisions.purchasing || {},
+                    logistics: turnData.logisticsDecision || roundDecisions.logistics || {}
+                };
+
+                var resolved = resolveRound(gameState, decisions);
+
+                // Push results + new state to Firestore
+                FirebaseService.advanceTurn(
+                    roomCode,
+                    resolved.newGameState,
+                    turn,
+                    resolved.results
+                ).then(function () {
+                    // Local state will be updated by the onSnapshot listener
+                    setRoundDecisions({});
+                }).catch(function (err) {
+                    console.error('Failed to advance turn:', err);
+                });
+            });
+    };
+
+    // Shared round resolution logic (used by both single & multiplayer)
+    const resolveRound = (gs, decisions) => {
+        const turn = gs.currentTurn;
+        const sd = decisions.sales || {};
+        const pd = decisions.production || {};
+        const pu = decisions.purchasing || {};
+        const lg = decisions.logistics || {};
 
         // ── PHASE 3: Hidden market resolution ──
-        const strategicChoices = sd.strategicChoices || gameState.salesData.strategicDecisions;
-        const forecast = sd.forecast || gameState.systemRequirement;
+        const strategicChoices = sd.strategicChoices || gs.salesData.strategicDecisions;
+        const forecast = sd.forecast || gs.systemRequirement;
         const forecastMethod = sd.forecastMethod || 'manual';
 
-        // Generate actual demand (hidden until now)
-        const demandHistory = gameState.salesData.demandHistory;
+        const demandHistory = gs.salesData.demandHistory;
         const trendForecast = calculateTrendForecast(demandHistory);
         const expectedDemand = trendForecast * (1 + SALES_CONFIG.marketGrowthRate);
         const demandMultiplier = getDemandMultiplier(strategicChoices);
-        const investmentEffects = getActiveInvestmentEffects(gameState);
+        const investmentEffects = getActiveInvestmentEffects(gs);
         const variabilityReduction = (investmentEffects && investmentEffects.demandVariabilityReduction) || 0;
         const effectiveVariability = Math.max(0.05, SALES_CONFIG.demandVariability - variabilityReduction);
         const baseDemand = generateActualDemand(expectedDemand, effectiveVariability);
         const actualDemand = Math.round(baseDemand * demandMultiplier);
 
         // ── PHASE 4: Sales realization ──
-        const availableFinishedProducts = gameState.inventory.finishedProducts;
-        // Logistics constraint: You can only sell what you actually delivered to customers
+        const availableFinishedProducts = gs.inventory.finishedProducts;
         const logisticsDelivered = lg.totalDelivered !== undefined ? lg.totalDelivered : 0;
         const unitsSold = Math.min(actualDemand, availableFinishedProducts, logisticsDelivered);
         const lostSales = Math.max(0, actualDemand - unitsSold);
@@ -299,12 +382,11 @@ function App() {
         const totalCosts = productionCost + purchasingCost + logisticsCost + strategicCosts + lostSalesPenalty;
         const roundProfitLoss = revenue - totalCosts;
 
-        // Update financials
-        const newRevenueHistory = [...gameState.financials.revenueHistory, {
+        const newRevenueHistory = [...gs.financials.revenueHistory, {
             turn, sales: revenue, total: revenue
         }];
 
-        const newCostHistory = [...gameState.financials.costHistory, {
+        const newCostHistory = [...gs.financials.costHistory, {
             turn,
             production: productionCost,
             purchasing: purchasingCost,
@@ -316,15 +398,15 @@ function App() {
         }];
 
         const newNetWorth = calculateNetWorth({
-            ...gameState.financials,
+            ...gs.financials,
             revenueHistory: newRevenueHistory,
             costHistory: newCostHistory
         });
-        const previousNetWorth = gameState.financials.netWorth;
+        const previousNetWorth = gs.financials.netWorth;
         const netWorthDelta = newNetWorth - previousNetWorth;
 
         const newNetWorthHistory = [
-            ...gameState.financials.netWorthHistory,
+            ...gs.financials.netWorthHistory,
             { turn, netWorth: newNetWorth }
         ];
 
@@ -350,7 +432,6 @@ function App() {
             alerts.push({ type: 'info', icon: '📦', title: 'Material Constraint', message: `Production capped at ${pd.effectiveMPS} units (planned ${pd.mpsQuantity}).` });
         }
 
-        // ── Build roundResults ──
         const results = {
             turn,
             sales: {
@@ -377,10 +458,10 @@ function App() {
             },
             purchasing: {
                 orders: pu.orders || { boxes: { quantity: 0 }, labels: { quantity: 0 } },
-                endingBoxes: pu.projections ? pu.projections.endingBoxes : gameState.inventory.boxes,
-                endingLabels: pu.projections ? pu.projections.endingLabels : gameState.inventory.labels,
+                endingBoxes: pu.projections ? pu.projections.endingBoxes : gs.inventory.boxes,
+                endingLabels: pu.projections ? pu.projections.endingLabels : gs.inventory.labels,
                 arrivedOrders: pu.arrivedOrders || [],
-                pendingOrders: pu.pendingOrders || gameState.purchasing.pendingOrders,
+                pendingOrders: pu.pendingOrders || gs.purchasing.pendingOrders,
                 totalCost: purchasingCost,
                 crisis: pu.crisis || null
             },
@@ -409,42 +490,41 @@ function App() {
 
         // ── Update game state with financials (ONCE) ──
         const newInventory = {
-            ...gameState.inventory,
-            finishedProducts: gameState.inventory.finishedProducts - unitsSold
+            ...gs.inventory,
+            finishedProducts: gs.inventory.finishedProducts - unitsSold
         };
 
         const updatedSalesData = {
-            ...gameState.salesData,
+            ...gs.salesData,
             forecastHistory: [
-                ...gameState.salesData.forecastHistory,
+                ...gs.salesData.forecastHistory,
                 { turn, forecast, actualDemand, accuracy: forecastAccuracy, revenue }
             ],
             demandHistory: [
-                ...gameState.salesData.demandHistory,
+                ...gs.salesData.demandHistory,
                 { turn, demand: actualDemand }
             ].slice(-10),
             actualDemand,
             unitsSold,
             forecastAccuracy,
             revenue,
-            totalRevenue: gameState.salesData.totalRevenue + revenue
+            totalRevenue: gs.salesData.totalRevenue + revenue
         };
 
-        setGameState({
-            ...gameState,
+        const newGameState = {
+            ...gs,
             inventory: newInventory,
             salesData: updatedSalesData,
             financials: {
-                ...gameState.financials,
+                ...gs.financials,
                 netWorth: newNetWorth,
                 revenueHistory: newRevenueHistory,
                 costHistory: newCostHistory,
                 netWorthHistory: newNetWorthHistory
             }
-        });
+        };
 
-        setRoundResults(results);
-        setScreen('round_summary');
+        return { newGameState, results };
     };
 
     // Called from RoundSummaryScreen "Continue" button — advances the turn
@@ -482,17 +562,16 @@ function App() {
             };
 
             nextPurchasingState.pendingOrders = stillPending;
-            nextPurchasingState.arrivedThisTurn = newlyArrived; // To display in UI
+            nextPurchasingState.arrivedThisTurn = newlyArrived;
 
             // Check if any warehouse construction finishes at the start of next turn
             if (nextPurchasingState.activeConstruction && nextPurchasingState.activeConstruction.arrivalTurn <= nextTurn) {
                 const upgConfig = PURCHASING_CONFIG.warehouseUpgrades[nextPurchasingState.activeConstruction.type];
                 nextPurchasingState.warehouseCapacity = Math.round(nextPurchasingState.warehouseCapacity * (1 + upgConfig.capacityBoost));
-                // Reduce the per-material holding cost rates in config when construction finishes
                 GameConfig.purchasing.holdingCostBox = Math.round(GameConfig.purchasing.holdingCostBox * (1 - upgConfig.holdingCostReduction) * 100) / 100;
                 GameConfig.purchasing.holdingCostLabel = Math.round(GameConfig.purchasing.holdingCostLabel * (1 - upgConfig.holdingCostReduction) * 100) / 100;
                 nextPurchasingState.upgradeCount = (nextPurchasingState.upgradeCount || 0) + 1;
-                nextPurchasingState.activeConstruction = null; // finished!
+                nextPurchasingState.activeConstruction = null;
             }
 
             // Expire active investment if it ends this turn
@@ -502,7 +581,7 @@ function App() {
                 nextInvestment.activeInvestment = null;
             }
 
-            setGameState({
+            const nextState = {
                 ...gameState,
                 currentTurn: nextTurn,
                 inventory: nextInventoryState,
@@ -510,11 +589,26 @@ function App() {
                 investment: nextInvestment,
                 completedModules: { sales: false, production: false, purchasing: false, logistics: false },
                 logistics: {
-                    ...gameState.logistics  // preserve ownedFleet across turns
+                    ...gameState.logistics
                 }
-            });
+            };
+
+            setGameState(nextState);
             setRoundDecisions({});
-            setScreen('home');
+
+            // In multiplayer, sync updated state to Firestore and route to role screen
+            if (gameMode === 'multi' && sessionInfo) {
+                FirebaseService.db.collection('sessions').doc(sessionInfo.roomCode).update({
+                    gameState: nextState
+                });
+                if (!sessionInfo.isInstructor) {
+                    setScreen(sessionInfo.role);
+                } else {
+                    setScreen('home');
+                }
+            } else {
+                setScreen('home');
+            }
         } else {
             setScreen('final');
         }
@@ -526,7 +620,6 @@ function App() {
         let newNetWorthHistory = [...gameState.financials.netWorthHistory];
 
         if (chosenInvestment) {
-            // Deduct cost from net worth
             const investmentCost = chosenInvestment.cost;
             const existingTurnCost = updatedCostHistory.find(c => c.turn === gameState.currentTurn);
             if (existingTurnCost) {
@@ -548,7 +641,6 @@ function App() {
             newNetWorthHistory = [...gameState.financials.netWorthHistory.filter(n => n.turn !== gameState.currentTurn), { turn: gameState.currentTurn, netWorth: newNetWorth }];
         }
 
-        // Move current active investment to history if one exists
         let investmentHistory = [...gameState.investment.history];
         if (gameState.investment.activeInvestment) {
             investmentHistory.push(gameState.investment.activeInvestment);
@@ -569,7 +661,6 @@ function App() {
             }
         });
 
-        // After voting or skipping, continue with turn advancement
         setScreen('home');
     };
 
@@ -578,7 +669,9 @@ function App() {
         setGameState(createInitialGameState());
         setRoundResults(null);
         setRoundDecisions({});
-        setScreen('home');
+        setSessionInfo(null);
+        setGameMode(null);
+        setScreen('mode_select');
     };
 
     const handleBackToHome = () => {
@@ -596,16 +689,14 @@ function App() {
     const handleSalesDecision = (decision) => {
         const { forecast, forecastMethod, strategicChoices } = decision;
 
-        // Store decision for round resolution — NO actual demand, NO revenue, NO net worth update
         setRoundDecisions(prev => ({
             ...prev,
             sales: { forecast, forecastMethod, strategicChoices }
         }));
 
-        setGameState({
+        const newState = {
             ...gameState,
-            systemRequirement: forecast,  // Production & Purchasing see only the forecast
-            // Regenerate random target demands for Logistics summing to the new forecast
+            systemRequirement: forecast,
             activeDemands: typeof generateActiveDemands === 'function' ? generateActiveDemands(forecast, 12, 17) : {},
             salesData: {
                 ...gameState.salesData,
@@ -613,9 +704,16 @@ function App() {
                 strategicDecisions: strategicChoices
             },
             completedModules: { ...gameState.completedModules, sales: true }
-        });
+        };
 
-        setScreen('home');
+        setGameState(newState);
+
+        // Multiplayer: submit turn and go to waiting screen
+        if (gameMode === 'multi' && sessionInfo) {
+            submitAndWait('sales', { forecast, forecastMethod, strategicChoices });
+        } else {
+            setScreen('home');
+        }
     };
 
     const handleGoToPurchasing = () => {
@@ -647,10 +745,9 @@ function App() {
             }
         }
 
-        // Lead Time: Add orders to pending queue (per-material)
+        // Lead Time: Add orders to pending queue
         let newPendingOrders = [...gameState.purchasing.pendingOrders];
 
-        // Add new box order to pending (if any)
         if (effectiveBoxQty > 0 && orders.boxes.supplier) {
             const boxLeadTime = orders.boxes.supplier.leadTime;
             newPendingOrders.push({
@@ -662,7 +759,6 @@ function App() {
             });
         }
 
-        // Add new label order to pending (if any)
         if (effectiveLabelQty > 0 && orders.labels.supplier) {
             const labelLeadTime = orders.labels.supplier.leadTime;
             newPendingOrders.push({
@@ -674,11 +770,10 @@ function App() {
             });
         }
 
-        // Receiving orders is now handled in handleAdvanceTurn
         const arrivedOrders = gameState.purchasing.arrivedThisTurn || [];
-        const stillPending = newPendingOrders; // already filtered + new orders
+        const stillPending = newPendingOrders;
 
-        // Warehouse Construction (starts building this turn)
+        // Warehouse Construction
         let newWarehouseCapacity = gameState.purchasing.warehouseCapacity;
         let warehouseUpgradeCost = 0;
         let newActiveConstruction = gameState.purchasing.activeConstruction ? { ...gameState.purchasing.activeConstruction } : null;
@@ -692,22 +787,17 @@ function App() {
             };
         }
 
-
         // Inventory Calculation
         const requirement = gameState.systemRequirement;
         const startBoxes = gameState.inventory.boxes;
         const startLabels = gameState.inventory.labels;
 
-        // Projection for holding cost (Production consumes stock, we just project here)
         const newBoxes = Math.max(0, startBoxes - requirement);
         const newLabels = Math.max(0, startLabels - requirement);
 
         const boxShortage = Math.max(0, requirement - startBoxes);
         const labelShortage = Math.max(0, requirement - startLabels);
 
-        // Holding Cost — calculated on current (pre-production) inventory only.
-        // Ordered quantities are NOT included (they haven't arrived yet).
-        // Box and label rates are tracked separately.
         const boxHoldingRate = PURCHASING_CONFIG.holdingCostBox || 1.5;
         const labelHoldingRate = PURCHASING_CONFIG.holdingCostLabel || 1.0;
         const boxHoldingCost = Math.round(startBoxes * boxHoldingRate);
@@ -718,7 +808,6 @@ function App() {
         const overflowPenalty = Math.round(overCapacity * PURCHASING_CONFIG.overflowPenaltyPerUnit);
         const totalStorageCost = holdingCost + overflowPenalty;
 
-        // Total Cost
         const grandTotal = finalTotalCost + warehouseUpgradeCost + totalStorageCost;
 
         const results = {
@@ -759,7 +848,6 @@ function App() {
             }
         }];
 
-        // Log purchasing crisis
         const newCrisisLog = [...gameState.crisisLog];
         if (crisis) {
             newCrisisLog.push({
@@ -769,13 +857,12 @@ function App() {
             });
         }
 
-        // Store purchasing results for round resolution — NO net worth update
         setRoundDecisions(prev => ({
             ...prev,
             purchasing: results
         }));
 
-        setGameState({
+        const newState = {
             ...gameState,
             purchasing: {
                 ...gameState.purchasing,
@@ -789,24 +876,28 @@ function App() {
             },
             completedModules: { ...gameState.completedModules, purchasing: true },
             crisisLog: newCrisisLog
-            // NOTE: financials NOT updated here — deferred to handleResolveRound
-        });
+        };
 
-        setScreen('home');
+        setGameState(newState);
+
+        // Multiplayer: submit turn and go to waiting screen
+        if (gameMode === 'multi' && sessionInfo) {
+            submitAndWait('purchasing', results);
+        } else {
+            setScreen('home');
+        }
     };
 
     const handleLogisticsDecision = (decision) => {
         const { fleet: fleetPlan, transportCost, totalDelivered, totalDemandTarget, efficiency, truckPurchaseCost, newOwnedFleet } = decision;
 
-        // Apply logistics cost discounts (strategic / investment bonuses)
         const logisticsBonus = getLogisticsBonus(gameState.salesData.strategicDecisions);
         const investmentEffects = getActiveInvestmentEffects(gameState);
         const fleetReduction = (investmentEffects && investmentEffects.transportCostReduction) || 0;
-        const totalLogisticsDiscount = Math.min(0.5, logisticsBonus + fleetReduction); // cap at 50%
+        const totalLogisticsDiscount = Math.min(0.5, logisticsBonus + fleetReduction);
         const adjustedRouteCost = Math.round((transportCost || 0) * (1 - totalLogisticsDiscount));
-        const adjustedCost = adjustedRouteCost + (truckPurchaseCost || 0); // purchase cost is NOT discounted
+        const adjustedCost = adjustedRouteCost + (truckPurchaseCost || 0);
 
-        // Store logistics history
         const newLogisticsHistory = [...gameState.logistics.history, {
             turn: gameState.currentTurn,
             transportCost: adjustedCost,
@@ -815,18 +906,19 @@ function App() {
             truckCount: (fleetPlan || []).length
         }];
 
-        // Store logistics results for round resolution — NO net worth update here
+        const logisticsResults = {
+            transportCost: adjustedCost,
+            totalDelivered: totalDelivered || 0,
+            fleet: fleetPlan || [],
+            efficiency: efficiency || 0
+        };
+
         setRoundDecisions(prev => ({
             ...prev,
-            logistics: {
-                transportCost: adjustedCost,
-                totalDelivered: totalDelivered || 0,
-                fleet: fleetPlan || [],
-                efficiency: efficiency || 0
-            }
+            logistics: logisticsResults
         }));
 
-        setGameState({
+        const newState = {
             ...gameState,
             completedModules: { ...gameState.completedModules, logistics: true },
             logistics: {
@@ -834,9 +926,16 @@ function App() {
                 totalCost: gameState.logistics.totalCost + adjustedCost,
                 ownedFleet: newOwnedFleet || gameState.logistics.ownedFleet
             }
-            // NOTE: financials NOT updated here — deferred to handleResolveRound
-        });
-        setScreen('home');
+        };
+
+        setGameState(newState);
+
+        // Multiplayer: submit turn and go to waiting screen
+        if (gameMode === 'multi' && sessionInfo) {
+            submitAndWait('logistics', logisticsResults);
+        } else {
+            setScreen('home');
+        }
     };
 
     // Mode selection screen
@@ -849,12 +948,36 @@ function App() {
         );
     }
 
-    // Lobby screen
+    // Firestore Lobby screen
     if (screen === 'lobby') {
         return (
             <LobbyScreen
-                onGameStart={handleMultiplayerGameStart}
-                onBack={() => setScreen('mode_select')}
+                onSessionReady={handleSessionReady}
+            />
+        );
+    }
+
+    // Waiting room screen
+    if (screen === 'waitingRoom') {
+        return (
+            <WaitingRoomScreen
+                roomCode={sessionInfo.roomCode}
+                playerName={sessionInfo.playerName}
+                role={sessionInfo.role}
+                isInstructor={sessionInfo.isInstructor}
+                onGameStart={handleGameStart}
+            />
+        );
+    }
+
+    // Waiting for other players screen (after submitting a turn)
+    if (screen === 'waitingForPlayers') {
+        return (
+            <WaitingForPlayersScreen
+                roomCode={sessionInfo.roomCode}
+                role={sessionInfo.role}
+                currentTurn={gameState.currentTurn}
+                onTurnAdvance={handleTurnAdvance}
             />
         );
     }
@@ -893,16 +1016,13 @@ function App() {
 
     // Multiplayer connection indicator
     const MultiplayerBanner = () => {
-        if (gameMode !== 'multi' || !multiplayerInfo) return null;
-        const connectedPlayers = roomData ? Object.values(roomData.players || {}).filter(p => p.connected) : [];
+        if (gameMode !== 'multi' || !sessionInfo) return null;
         return (
             <div className="fixed top-0 right-0 z-50 m-3 bg-blue-600 text-white px-4 py-2 rounded-lg shadow-lg text-sm flex items-center gap-3">
                 <span className="w-2 h-2 bg-green-400 rounded-full animate-pulse"></span>
-                <span>Room: {multiplayerInfo.roomCode}</span>
+                <span>Room: {sessionInfo.roomCode}</span>
                 <span>|</span>
-                <span>{ROLE_LABELS[multiplayerInfo.role].icon} {ROLE_LABELS[multiplayerInfo.role].name}</span>
-                <span>|</span>
-                <span>{connectedPlayers.length}/4 online</span>
+                <span>{ROLE_LABELS[sessionInfo.role] ? ROLE_LABELS[sessionInfo.role].icon : ''} {sessionInfo.isInstructor ? 'Instructor' : (ROLE_LABELS[sessionInfo.role] ? ROLE_LABELS[sessionInfo.role].name : sessionInfo.role)}</span>
             </div>
         );
     };

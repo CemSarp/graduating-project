@@ -12,9 +12,9 @@
     <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
     <script src="https://cdn.tailwindcss.com"></script>
 
-    <!-- Firebase SDK (optional — only needed for multiplayer) -->
-    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+    <!-- Firebase SDK (compat version for CDN use) -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
 
     <style>
         .gradient-bg {
@@ -29,8 +29,6 @@
             .no-print { display: none !important; }
         }
     </style>
-
-    <!-- Firebase is initialized in firebaseConfig.js after FIREBASE_CONFIG is defined -->
 </head>
 
 <body>
@@ -39,37 +37,43 @@
     <!-- Load scripts in dependency order -->
     <!-- 1. Config & Constants (no dependencies) -->
     <script type="text/babel" src="js/config/gameConfig.js"></script>
-    <script type="text/babel" src="js/config/firebaseConfig.js"></script>
 
-    <!-- 2. Shared Helpers (depends on config) -->
+    <!-- 2. Firebase config and service (plain JS, no babel needed) -->
+    <script src="js/config/firebaseConfig.js"></script>
+    <script src="js/firebase/firebaseService.js"></script>
+
+    <!-- 3. Shared Helpers (depends on config) -->
     <script type="text/babel" src="js/shared/helpers.js"></script>
 
-    <!-- 3. Shared Components (depends on config) -->
+    <!-- 4. Shared Components (depends on config) -->
     <script type="text/babel" src="js/shared/HomeScreen.js"></script>
     <script type="text/babel" src="js/shared/InvestmentVoteScreen.js"></script>
     <script type="text/babel" src="js/shared/InfoSidebar.js"></script>
     <script type="text/babel" src="js/shared/ModeSelectScreen.js"></script>
-    <script type="text/babel" src="js/shared/LobbyScreen.js"></script>
-    <script type="text/babel" src="js/shared/MultiplayerSync.js"></script>
 
-    <!-- 4. Logistics Module (TurkeyMap first, then LogisticsScreen) -->
+    <!-- 5. New multiplayer screens (JSX, needs babel) -->
+    <script type="text/babel" src="js/screens/LobbyScreen.js"></script>
+    <script type="text/babel" src="js/screens/WaitingRoomScreen.js"></script>
+    <script type="text/babel" src="js/screens/WaitingForPlayersScreen.js"></script>
+
+    <!-- 6. Logistics Module (TurkeyMap first, then LogisticsScreen) -->
     <script type="text/babel" src="js/logistics/TurkeyMap.js"></script>
     <script type="text/babel" src="js/logistics/LogisticsScreen.js"></script>
 
-    <!-- 5. Sales Module -->
+    <!-- 7. Sales Module -->
     <script type="text/babel" src="js/sales/SalesScreen.js"></script>
 
-    <!-- 6. Production Module -->
+    <!-- 8. Production Module -->
     <script type="text/babel" src="js/production/ProductionScreen.js"></script>
     <script type="text/babel" src="js/production/FinalSummary.js"></script>
 
-    <!-- 7. Purchasing Module -->
+    <!-- 9. Purchasing Module -->
     <script type="text/babel" src="js/purchasing/PurchasingScreen.js"></script>
 
-    <!-- 8. Shared Results Screen (unified round summary) -->
+    <!-- 10. Shared Results Screen (unified round summary) -->
     <script type="text/babel" src="js/shared/RoundSummaryScreen.js"></script>
 
-    <!-- 8. Main App Orchestrator (loaded last - uses all components) -->
+    <!-- 11. Main App Orchestrator (loaded last - uses all components) -->
     <script type="text/babel" src="app.js"></script>
 </body>
 
