@@ -102,10 +102,11 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
     // Grand total preview
     const grandTotalPreview = finalTotalCost + warehouseUpgradeCost + projectedStorageCost;
 
-    // Validation
-    const isValid = (boxQty > 0 || labelQty > 0 || arrivingThisTurn.length > 0 || warehouseUpgrade !== null);
+    // Validation — always allow submit (player can skip ordering)
+    const hasAnyOrder = boxQty > 0 || labelQty > 0;
     const boxValid = boxQty === 0 || (boxQty > 0 && boxOrder.supplierId);
     const labelValid = labelQty === 0 || (labelQty > 0 && labelOrder.supplierId);
+    const isValid = boxValid && labelValid;
 
     // Pending arrivals per material
     const pendingBoxes = pendingOrders.reduce((sum, o) => sum + (o.boxes || 0), 0);
@@ -485,16 +486,24 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                             </div>
                         </div>
 
-                        <button
-                            onClick={handleSubmit}
-                            disabled={!isValid || !boxValid || !labelValid}
-                            className={`w-full py-4 rounded-xl font-bold text-lg transition-all ${isValid && boxValid && labelValid
-                                ? 'gradient-bg text-white hover:shadow-2xl transform hover:scale-105'
-                                : 'bg-gray-300 text-gray-500 cursor-not-allowed'
-                                }`}
-                        >
-                            {isValid && boxValid && labelValid ? 'Confirm Orders' : 'Complete Form'}
-                        </button>
+                        <div className="space-y-3">
+                            <button
+                                onClick={handleSubmit}
+                                disabled={!isValid || !hasAnyOrder}
+                                className={`w-full py-4 rounded-xl font-bold text-lg transition-all ${isValid && hasAnyOrder
+                                    ? 'gradient-bg text-white hover:shadow-2xl transform hover:scale-105'
+                                    : 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                                    }`}
+                            >
+                                {!isValid ? 'Select a supplier for your order' : hasAnyOrder ? 'Confirm Orders' : 'Enter a quantity above to order'}
+                            </button>
+                            <button
+                                onClick={handleSubmit}
+                                className="w-full py-3 rounded-xl font-bold text-md bg-gray-200 text-gray-700 hover:bg-gray-300 transition-all"
+                            >
+                                Skip — No Order This Turn
+                            </button>
+                        </div>
                     </div>
 
                     {/* Order History */}

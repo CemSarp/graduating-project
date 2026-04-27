@@ -1,5 +1,5 @@
 // Waiting Room Screen — shows players joining, instructor can start
-function WaitingRoomScreen({ roomCode, playerName, role, isInstructor, onGameStart }) {
+function WaitingRoomScreen({ roomCode, playerName, role, isInstructor, isIndependent, onGameStart }) {
     const [session, setSession] = useState(null);
     const [copied, setCopied] = useState(false);
 
@@ -85,7 +85,7 @@ function WaitingRoomScreen({ roomCode, playerName, role, isInstructor, onGameSta
                 </div>
 
                 {/* Start / waiting message */}
-                {isInstructor ? (
+                {(isInstructor || isIndependent) ? (
                     <button
                         onClick={handleStart}
                         disabled={!allRolesFilled}

@@ -63,6 +63,13 @@ function App() {
         }
     }, [gameMode, sessionInfo, gameState.currentTurn]);
 
+    // Handle screen transitions based on sessionData updates (e.g. game starting)
+    useEffect(() => {
+        if (sessionData && sessionData.status === 'playing' && screen === 'waitingRoom') {
+            setScreen('home');
+        }
+    }, [sessionData, screen]);
+
     // Auto-save to localStorage whenever gameState changes (single-player only)
     useEffect(() => {
         if (gameMode === 'single') {
@@ -978,20 +985,73 @@ function App() {
         return (
             <LobbyScreen
                 onSessionReady={handleSessionReady}
+                onJoinClass={(code) => {
+                    setSessionInfo({ classCode: code });
+                    setScreen('class_lobby');
+                }}
+                onInstructorAccess={(instructorName, numTeams) => {
+                    // Create class and go to admin panel
+                    FirebaseService.createClass(instructorName, numTeams).then(classCode => {
+                        setSessionInfo({ classCode: classCode, isInstructor: true });
+                        setScreen('admin_panel');
+                    }).catch(err => {
+                        alert('Failed to create class: ' + err.message);
+                    });
+                }}
             />
         );
     }
 
-    // Waiting room screen
+    // Class Lobby (Students picking a team)
+    if (screen === 'class_lobby') {
+        return (
+            <ClassLobbyScreen
+                classCode={sessionInfo.classCode}
+                onTeamJoined={handleSessionReady}
+                onBack={() => setScreen('lobby')}
+            />
+        );
+    }
+
+    // Admin Panel (Instructor dashboard)
+    if (screen === 'admin_panel') {
+        return (
+            <AdminPanelScreen
+                classCode={sessionInfo.classCode}
+                onBack={() => setScreen('lobby')}
+            />
+        );
+    }
+
+    // Waiting room screen (for independent multiplayer)
     if (screen === 'waitingRoom') {
+        if (sessionInfo.classCode && !sessionData) {
+            return <div className="min-h-screen bg-gray-900 flex items-center justify-center text-white text-2xl animate-pulse">Entering Class...</div>;
+        }
         return (
             <WaitingRoomScreen
                 roomCode={sessionInfo.roomCode}
                 playerName={sessionInfo.playerName}
                 role={sessionInfo.role}
                 isInstructor={sessionInfo.isInstructor}
+                isIndependent={!sessionInfo.classCode}
                 onGameStart={handleGameStart}
             />
+        );
+    }
+
+    // Classroom waiting screen (forces view when status is waiting)
+    if (sessionData && sessionData.status === 'waiting_for_instructor' && screen !== 'admin_panel') {
+        return (
+            <div className="min-h-screen bg-gray-900 flex flex-col items-center justify-center p-6 text-center">
+                <div className="bg-gray-800 p-12 rounded-3xl border border-gray-700 shadow-2xl max-w-lg w-full animate-pulse">
+                    <div className="text-6xl mb-6">👨‍🏫</div>
+                    <h2 className="text-3xl font-bold text-white mb-4">Waiting for Instructor</h2>
+                    <p className="text-gray-400 text-lg">
+                        You have successfully joined the team. Please wait for the instructor to start the simulation for the entire class.
+                    </p>
+                </div>
+            </div>
         );
     }
 
