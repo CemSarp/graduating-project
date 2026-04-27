@@ -1,24 +1,26 @@
 // Home Screen Component
-function HomeScreen({ onStartTurn, currentTurn, totalTurns, onGoToLogistics, onGoToSales, onGoToPurchasing, completedModules, onAdvanceTurn, gameState, gameMode, multiplayerInfo, roomData }) {
-    const isSalesDone = completedModules?.sales;
-    const isProductionDone = completedModules?.production;
-    const isPurchasingDone = completedModules?.purchasing;
-    const isLogisticsDone = completedModules?.logistics;
+function HomeScreen({ onStartTurn, currentTurn, totalTurns, onGoToLogistics, onGoToSales, onGoToPurchasing, completedModules, onAdvanceTurn, gameState, gameMode, sessionInfo, sessionData }) {
+    const isMultiplayer = gameMode === 'multi' && sessionInfo;
+    const myRole = isMultiplayer ? sessionInfo.role : null;
+
+    // Use multiplayer submissions if available, otherwise local completedModules
+    const isSalesDone = isMultiplayer ? (sessionData?.submissions?.sales) : completedModules?.sales;
+    const isProductionDone = isMultiplayer ? (sessionData?.submissions?.production) : completedModules?.production;
+    const isPurchasingDone = isMultiplayer ? (sessionData?.submissions?.purchasing) : completedModules?.purchasing;
+    const isLogisticsDone = isMultiplayer ? (sessionData?.submissions?.logistics) : completedModules?.logistics;
     const allDone = isSalesDone && isProductionDone && isPurchasingDone && isLogisticsDone;
 
-    const isMultiplayer = gameMode === 'multi' && multiplayerInfo;
-    const myRole = isMultiplayer ? multiplayerInfo.role : null;
-
-    // In multiplayer, only allow access to your assigned role
+    // In multiplayer, only allow access to your assigned role AND enforce sequential order
     const canAccessSales = !isMultiplayer || myRole === 'sales';
-    const canAccessProduction = !isMultiplayer || myRole === 'production';
-    const canAccessPurchasing = !isMultiplayer || myRole === 'purchasing';
-    const canAccessLogistics = !isMultiplayer || myRole === 'logistics';
+    const canAccessProduction = !isMultiplayer || (myRole === 'production' && isSalesDone);
+    const canAccessPurchasing = !isMultiplayer || (myRole === 'purchasing' && isProductionDone);
+    const canAccessLogistics = !isMultiplayer || (myRole === 'logistics' && isPurchasingDone);
 
     // Get player names for submission status in multiplayer
     const getPlayerForRole = (role) => {
-        if (!isMultiplayer || !roomData || !roomData.players) return null;
-        return Object.values(roomData.players).find(p => p.role === role);
+        if (!isMultiplayer || !sessionData || !sessionData.players) return null;
+        // sessionData.players is like { sales: { name: 'Alice' }, production: { name: 'Bob' } }
+        return sessionData.players[role];
     };
     return (
         <div className="min-h-screen gradient-bg flex items-center justify-center p-6">
@@ -99,7 +101,7 @@ function HomeScreen({ onStartTurn, currentTurn, totalTurns, onGoToLogistics, onG
                                 }`}
                         >
                             {isProductionDone ? '✅ Production Plan Submitted' : !canAccessProduction
-                                ? `🏭 Production ${getPlayerForRole('production') ? '(' + getPlayerForRole('production').name + ')' : '(Unassigned)'}`
+                                ? (myRole === 'production' ? '⏳ Waiting for Sales...' : `🏭 Production ${getPlayerForRole('production') ? '(' + getPlayerForRole('production').name + ')' : '(Unassigned)'}`)
                                 : '🏭 Production Manager'}
                         </button>
 
@@ -112,7 +114,7 @@ function HomeScreen({ onStartTurn, currentTurn, totalTurns, onGoToLogistics, onG
                                 }`}
                         >
                             {isPurchasingDone ? '✅ Purchasing Orders Submitted' : !canAccessPurchasing
-                                ? `🛒 Purchasing ${getPlayerForRole('purchasing') ? '(' + getPlayerForRole('purchasing').name + ')' : '(Unassigned)'}`
+                                ? (myRole === 'purchasing' ? '⏳ Waiting for Production...' : `🛒 Purchasing ${getPlayerForRole('purchasing') ? '(' + getPlayerForRole('purchasing').name + ')' : '(Unassigned)'}`)
                                 : '🛒 Purchasing Manager'}
                         </button>
 
@@ -125,7 +127,7 @@ function HomeScreen({ onStartTurn, currentTurn, totalTurns, onGoToLogistics, onG
                                 }`}
                         >
                             {isLogisticsDone ? '✅ Logistics Plan Submitted' : !canAccessLogistics
-                                ? `🚚 Logistics ${getPlayerForRole('logistics') ? '(' + getPlayerForRole('logistics').name + ')' : '(Unassigned)'}`
+                                ? (myRole === 'logistics' ? '⏳ Waiting for Purchasing...' : `🚚 Logistics ${getPlayerForRole('logistics') ? '(' + getPlayerForRole('logistics').name + ')' : '(Unassigned)'}`)
                                 : '🚚 Logistics Manager'}
                         </button>
                     </div>

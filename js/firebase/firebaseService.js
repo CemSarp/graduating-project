@@ -101,7 +101,7 @@ var FirebaseService = {
     },
 
     // Submit a player's turn decision
-    submitTurn: function (roomCode, role, decisionData, currentTurn) {
+    submitTurn: function (roomCode, role, decisionData, currentTurn, newGameState) {
         var db = this.db;
         var turnDocRef = db.collection('sessions').doc(roomCode)
             .collection('turns').doc(String(currentTurn));
@@ -111,6 +111,10 @@ var FirebaseService = {
 
         var submissionUpdate = {};
         submissionUpdate['submissions.' + role] = true;
+        
+        if (newGameState) {
+            submissionUpdate['gameState'] = newGameState;
+        }
 
         return turnDocRef.set(turnUpdate, { merge: true })
             .then(function () {
@@ -154,7 +158,8 @@ var FirebaseService = {
                     transaction.update(sessionRef, {
                         gameState: newGameState,
                         submissions: resetSubmissions,
-                        currentTurn: currentTurn + 1
+                        currentTurn: currentTurn + 1,
+                        lastRoundResults: results // Save results for players to see the summary screen
                     });
                 }
             });

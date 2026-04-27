@@ -35,6 +35,33 @@ function App() {
 
     // Firestore multiplayer state
     const [sessionInfo, setSessionInfo] = useState(null); // { roomCode, role, playerName, isInstructor }
+    const [sessionData, setSessionData] = useState(null); // Real-time session document data
+
+    // Subscribe to multiplayer session to keep UI and gameState in sync during sequential turns
+    useEffect(() => {
+        if (gameMode === 'multi' && sessionInfo && sessionInfo.roomCode) {
+            const unsubscribe = FirebaseService.subscribeToSession(sessionInfo.roomCode, (data) => {
+                setSessionData(data);
+                
+                if (data && data.gameState) {
+                    if (data.status === 'completed') {
+                        setGameState(data.gameState);
+                        setScreen('final');
+                    } else if (data.currentTurn > gameState.currentTurn) {
+                        // Turn advanced by someone — show round summary!
+                        setGameState(data.gameState);
+                        setRoundResults(data.lastRoundResults || {});
+                        setRoundDecisions({});
+                        setScreen('round_summary');
+                    } else if (data.currentTurn === gameState.currentTurn) {
+                        // Sync the game state mid-turn so the next player sees the previous player's changes
+                        setGameState(data.gameState);
+                    }
+                }
+            });
+            return () => unsubscribe();
+        }
+    }, [gameMode, sessionInfo, gameState.currentTurn]);
 
     // Auto-save to localStorage whenever gameState changes (single-player only)
     useEffect(() => {
@@ -72,13 +99,8 @@ function App() {
 
     const handleGameStart = (initialGameState) => {
         setGameState(initialGameState);
-        if (sessionInfo && !sessionInfo.isInstructor) {
-            // Route player to their role screen
-            setScreen(sessionInfo.role);
-        } else {
-            // Instructor sees the home screen
-            setScreen('home');
-        }
+        // All players go to the home screen to wait for their sequential turn
+        setScreen('home');
     };
 
     const handleTurnAdvance = (newGameState, newTurn, isCompleted, shouldResolve) => {
@@ -98,23 +120,21 @@ function App() {
         // Turn advanced by another player's resolution — update local state
         setGameState(newGameState);
         setRoundDecisions({});
-        if (sessionInfo && !sessionInfo.isInstructor) {
-            setScreen(sessionInfo.role);
-        } else {
-            setScreen('home');
-        }
+        // All players return to the home screen for the new turn
+        setScreen('home');
     };
 
-    // Submit turn decision and navigate to waiting screen (multiplayer)
-    const submitAndWait = (role, decisionData) => {
+    // Submit turn decision and navigate to home screen (multiplayer)
+    const submitAndWait = (role, decisionData, newState) => {
         if (gameMode === 'multi' && sessionInfo) {
             FirebaseService.submitTurn(
                 sessionInfo.roomCode,
                 role,
                 decisionData,
-                gameState.currentTurn
+                gameState.currentTurn,
+                newState
             ).then(function () {
-                setScreen('waitingForPlayers');
+                setScreen('home');
             }).catch(function (err) {
                 console.error('Failed to submit turn:', err);
             });
@@ -280,7 +300,7 @@ function App() {
 
         // Multiplayer: submit turn and go to waiting screen
         if (gameMode === 'multi' && sessionInfo) {
-            submitAndWait('production', results);
+            submitAndWait('production', results, newState);
         } else {
             setScreen('home');
         }
@@ -296,7 +316,7 @@ function App() {
         setScreen('round_summary');
     };
 
-    // Multiplayer round resolution — called by the sales player when all submitted
+    // Multiplayer round resolution — called by Logistics (the last step) when all submitted
     const handleResolveRoundMultiplayer = () => {
         // Fetch all decisions from Firestore turn sub-collection
         const roomCode = sessionInfo.roomCode;
@@ -318,11 +338,16 @@ function App() {
                 };
 
                 var resolved = resolveRound(gameState, decisions);
+                var finalState = resolved.newGameState;
+                
+                if (turn < (typeof GAME_CONFIG !== 'undefined' ? GAME_CONFIG.totalTurns : 6)) {
+                    finalState = generateNextTurnState(resolved.newGameState);
+                }
 
                 // Push results + new state to Firestore
                 FirebaseService.advanceTurn(
                     roomCode,
-                    resolved.newGameState,
+                    finalState,
                     turn,
                     resolved.results
                 ).then(function () {
@@ -527,8 +552,76 @@ function App() {
         return { newGameState, results };
     };
 
+    const generateNextTurnState = (currentState) => {
+        const nextTurn = currentState.currentTurn + 1;
+        let nextPurchasingState = { ...currentState.purchasing, currentTurn: nextTurn };
+
+        // Process arriving materials
+        let newlyArrived = [];
+        let stillPending = [];
+        let boxesArrived = 0;
+        let labelsArrived = 0;
+
+        for (const order of nextPurchasingState.pendingOrders || []) {
+            if (order.arrivalTurn <= nextTurn) {
+                boxesArrived += order.boxes;
+                labelsArrived += order.labels;
+                newlyArrived.push(order);
+            } else {
+                stillPending.push(order);
+            }
+        }
+
+        const nextInventoryState = {
+            ...currentState.inventory,
+            boxes: currentState.inventory.boxes + boxesArrived,
+            labels: currentState.inventory.labels + labelsArrived
+        };
+
+        nextPurchasingState.pendingOrders = stillPending;
+        nextPurchasingState.arrivedThisTurn = newlyArrived;
+
+        // Check if any warehouse construction finishes at the start of next turn
+        if (nextPurchasingState.activeConstruction && nextPurchasingState.activeConstruction.arrivalTurn <= nextTurn) {
+            const upgConfig = PURCHASING_CONFIG.warehouseUpgrades[nextPurchasingState.activeConstruction.type];
+            nextPurchasingState.warehouseCapacity = Math.round(nextPurchasingState.warehouseCapacity * (1 + upgConfig.capacityBoost));
+            GameConfig.purchasing.holdingCostBox = Math.round(GameConfig.purchasing.holdingCostBox * (1 - upgConfig.holdingCostReduction) * 100) / 100;
+            GameConfig.purchasing.holdingCostLabel = Math.round(GameConfig.purchasing.holdingCostLabel * (1 - upgConfig.holdingCostReduction) * 100) / 100;
+            nextPurchasingState.upgradeCount = (nextPurchasingState.upgradeCount || 0) + 1;
+            nextPurchasingState.activeConstruction = null;
+        }
+
+        // Expire active investment if it ends this turn
+        let nextInvestment = { ...currentState.investment };
+        if (nextInvestment.activeInvestment && nextInvestment.activeInvestment.endTurn <= nextTurn) {
+            nextInvestment.history = [...nextInvestment.history, nextInvestment.activeInvestment];
+            nextInvestment.activeInvestment = null;
+        }
+
+        return {
+            ...currentState,
+            currentTurn: nextTurn,
+            inventory: nextInventoryState,
+            purchasing: nextPurchasingState,
+            investment: nextInvestment,
+            completedModules: { sales: false, production: false, purchasing: false, logistics: false },
+            logistics: { ...currentState.logistics }
+        };
+    };
+
     // Called from RoundSummaryScreen "Continue" button — advances the turn
     const handleAdvanceTurn = () => {
+        // In multiplayer, the state is already advanced and synced by handleResolveRoundMultiplayer.
+        // "Continue" just dismisses the summary screen and goes to home (or final).
+        if (gameMode === 'multi') {
+            if (gameState.currentTurn > GAME_CONFIG.totalTurns || gameState.status === 'completed') {
+                setScreen('final');
+            } else {
+                setScreen('home');
+            }
+            return;
+        }
+
         if (gameState.currentTurn < GAME_CONFIG.totalTurns) {
             // Check if investment vote is needed before advancing
             if (isInvestmentVoteTurn(gameState.currentTurn) && gameState.investment.lastVoteTurn !== gameState.currentTurn) {
@@ -536,79 +629,11 @@ function App() {
                 return;
             }
 
-            const nextTurn = gameState.currentTurn + 1;
-            let nextPurchasingState = { ...gameState.purchasing, currentTurn: nextTurn };
-
-            // Process arriving materials
-            let newlyArrived = [];
-            let stillPending = [];
-            let boxesArrived = 0;
-            let labelsArrived = 0;
-
-            for (const order of nextPurchasingState.pendingOrders || []) {
-                if (order.arrivalTurn <= nextTurn) {
-                    boxesArrived += order.boxes;
-                    labelsArrived += order.labels;
-                    newlyArrived.push(order);
-                } else {
-                    stillPending.push(order);
-                }
-            }
-
-            const nextInventoryState = {
-                ...gameState.inventory,
-                boxes: gameState.inventory.boxes + boxesArrived,
-                labels: gameState.inventory.labels + labelsArrived
-            };
-
-            nextPurchasingState.pendingOrders = stillPending;
-            nextPurchasingState.arrivedThisTurn = newlyArrived;
-
-            // Check if any warehouse construction finishes at the start of next turn
-            if (nextPurchasingState.activeConstruction && nextPurchasingState.activeConstruction.arrivalTurn <= nextTurn) {
-                const upgConfig = PURCHASING_CONFIG.warehouseUpgrades[nextPurchasingState.activeConstruction.type];
-                nextPurchasingState.warehouseCapacity = Math.round(nextPurchasingState.warehouseCapacity * (1 + upgConfig.capacityBoost));
-                GameConfig.purchasing.holdingCostBox = Math.round(GameConfig.purchasing.holdingCostBox * (1 - upgConfig.holdingCostReduction) * 100) / 100;
-                GameConfig.purchasing.holdingCostLabel = Math.round(GameConfig.purchasing.holdingCostLabel * (1 - upgConfig.holdingCostReduction) * 100) / 100;
-                nextPurchasingState.upgradeCount = (nextPurchasingState.upgradeCount || 0) + 1;
-                nextPurchasingState.activeConstruction = null;
-            }
-
-            // Expire active investment if it ends this turn
-            let nextInvestment = { ...gameState.investment };
-            if (nextInvestment.activeInvestment && nextInvestment.activeInvestment.endTurn <= nextTurn) {
-                nextInvestment.history = [...nextInvestment.history, nextInvestment.activeInvestment];
-                nextInvestment.activeInvestment = null;
-            }
-
-            const nextState = {
-                ...gameState,
-                currentTurn: nextTurn,
-                inventory: nextInventoryState,
-                purchasing: nextPurchasingState,
-                investment: nextInvestment,
-                completedModules: { sales: false, production: false, purchasing: false, logistics: false },
-                logistics: {
-                    ...gameState.logistics
-                }
-            };
+            const nextState = generateNextTurnState(gameState);
 
             setGameState(nextState);
             setRoundDecisions({});
-
-            // In multiplayer, sync updated state to Firestore and route to role screen
-            if (gameMode === 'multi' && sessionInfo) {
-                FirebaseService.db.collection('sessions').doc(sessionInfo.roomCode).update({
-                    gameState: nextState
-                });
-                if (!sessionInfo.isInstructor) {
-                    setScreen(sessionInfo.role);
-                } else {
-                    setScreen('home');
-                }
-            } else {
-                setScreen('home');
-            }
+            setScreen('home');
         } else {
             setScreen('final');
         }
@@ -708,9 +733,9 @@ function App() {
 
         setGameState(newState);
 
-        // Multiplayer: submit turn and go to waiting screen
+        // Multiplayer: submit turn and go to home screen
         if (gameMode === 'multi' && sessionInfo) {
-            submitAndWait('sales', { forecast, forecastMethod, strategicChoices });
+            submitAndWait('sales', { forecast, forecastMethod, strategicChoices }, newState);
         } else {
             setScreen('home');
         }
@@ -880,9 +905,9 @@ function App() {
 
         setGameState(newState);
 
-        // Multiplayer: submit turn and go to waiting screen
+        // Multiplayer: submit turn and go to home screen
         if (gameMode === 'multi' && sessionInfo) {
-            submitAndWait('purchasing', results);
+            submitAndWait('purchasing', results, newState);
         } else {
             setScreen('home');
         }
@@ -930,9 +955,9 @@ function App() {
 
         setGameState(newState);
 
-        // Multiplayer: submit turn and go to waiting screen
+        // Multiplayer: submit turn and go to home screen
         if (gameMode === 'multi' && sessionInfo) {
-            submitAndWait('logistics', logisticsResults);
+            submitAndWait('logistics', logisticsResults, newState);
         } else {
             setScreen('home');
         }
@@ -1047,11 +1072,11 @@ function App() {
                         onGoToSales={handleGoToSales}
                         onGoToPurchasing={handleGoToPurchasing}
                         completedModules={gameState.completedModules}
-                        onAdvanceTurn={handleResolveRound}
+                        onAdvanceTurn={gameMode === 'multi' ? handleResolveRoundMultiplayer : handleResolveRound}
                         gameState={gameState}
                         gameMode={gameMode}
-                        multiplayerInfo={multiplayerInfo}
-                        roomData={roomData}
+                        sessionInfo={sessionInfo}
+                        sessionData={sessionData}
                     />
                 )}
                 {screen === 'sales' && (
