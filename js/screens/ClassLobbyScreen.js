@@ -66,7 +66,7 @@ function ClassLobbyScreen({ classCode, onTeamJoined, onBack }) {
 
     if (loading) {
         return (
-            <div className="min-h-screen bg-gray-900 flex items-center justify-center p-6 text-white text-2xl animate-pulse">
+            <div className="min-h-screen gradient-bg flex items-center justify-center p-6 text-white text-2xl animate-pulse">
                 Loading Class Teams...
             </div>
         );
@@ -74,7 +74,7 @@ function ClassLobbyScreen({ classCode, onTeamJoined, onBack }) {
 
     if (teams.length === 0) {
         return (
-            <div className="min-h-screen bg-gray-900 flex flex-col items-center justify-center p-6 text-center">
+            <div className="min-h-screen gradient-bg flex flex-col items-center justify-center p-6 text-center">
                 <div className="bg-gray-800 p-10 rounded-3xl border border-gray-700 shadow-2xl max-w-md w-full">
                     <h2 className="text-3xl font-bold text-white mb-4">Class Not Found</h2>
                     <p className="text-gray-400 mb-8">No teams were found for class code <strong className="text-indigo-400">{classCode}</strong>.</p>
@@ -85,7 +85,7 @@ function ClassLobbyScreen({ classCode, onTeamJoined, onBack }) {
     }
 
     return (
-        <div className="min-h-screen bg-gray-900 text-white p-6">
+        <div className="min-h-screen gradient-bg text-white p-6">
             <div className="max-w-6xl mx-auto">
                 <div className="flex items-center justify-between mb-8">
                     <div>

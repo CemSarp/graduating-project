@@ -32,13 +32,13 @@ function AdminPanelScreen({ classCode, onBack }) {
     };
 
     if (loading) {
-        return <div className="min-h-screen bg-gray-900 flex items-center justify-center p-6 text-white text-2xl animate-pulse">Loading Admin Panel...</div>;
+        return <div className="min-h-screen gradient-bg flex items-center justify-center p-6 text-white text-2xl animate-pulse">Loading Admin Panel...</div>;
     }
 
     const allStarted = teams.length > 0 && teams.every(t => t.status !== 'waiting_for_instructor');
 
     return (
-        <div className="min-h-screen bg-gray-900 text-white p-6">
+        <div className="min-h-screen gradient-bg text-white p-6">
             <div className="max-w-7xl mx-auto">
                 <div className="flex flex-col md:flex-row items-center justify-between mb-8 bg-gray-800 p-6 rounded-3xl border border-gray-700 shadow-xl">
                     <div>

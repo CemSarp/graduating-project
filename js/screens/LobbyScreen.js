@@ -1,5 +1,5 @@
 // Lobby Screen — Main entry point for Multiplayer (Classroom, Independent, Admin)
-function LobbyScreen({ onSessionReady, onJoinClass, onInstructorAccess }) {
+function LobbyScreen({ onSessionReady, onJoinClass, onInstructorAccess, onBack }) {
     const [view, setView] = useState('menu'); // 'menu' | 'join_class' | 'independent' | 'instructor_pin' | 'create_class' | 'create_indep' | 'join_indep'
     const [name, setName] = useState('');
     const [roomCode, setRoomCode] = useState('');
@@ -113,7 +113,7 @@ function LobbyScreen({ onSessionReady, onJoinClass, onInstructorAccess }) {
     const renderBackButton = (targetView = 'menu') => (
         <button
             onClick={() => { setView(targetView); setError(''); }}
-            className="w-full bg-gray-700 text-gray-300 font-medium px-6 py-2 rounded-full hover:bg-gray-600 transition-all mt-4"
+            className="w-full bg-gray-200 text-gray-700 font-medium px-6 py-2 rounded-full hover:bg-gray-300 transition-all mt-4"
         >
             Back
         </button>
@@ -125,15 +125,23 @@ function LobbyScreen({ onSessionReady, onJoinClass, onInstructorAccess }) {
 
     if (view === 'menu') {
         return (
-            <div className="min-h-screen bg-gray-900 flex items-center justify-center p-6">
-                <div className="bg-gray-800 rounded-3xl shadow-2xl p-12 max-w-lg w-full text-center border border-gray-700">
-                    <h1 className="text-5xl font-bold text-white mb-2">Label & Co.</h1>
-                    <p className="text-gray-400 mb-10">Multiplayer Supply Chain Simulation</p>
+            <div className="min-h-screen gradient-bg flex items-center justify-center p-6">
+                <div className="bg-white rounded-3xl card-shadow p-12 max-w-lg w-full text-center">
+                    {onBack && (
+                        <button
+                            onClick={onBack}
+                            className="mb-8 inline-flex items-center text-gray-600 font-medium hover:text-purple-700 transition-colors"
+                        >
+                            ← Back
+                        </button>
+                    )}
+                    <h1 className="text-5xl font-bold text-gray-800 mb-2">Label & Co.</h1>
+                    <p className="text-gray-500 mb-10">Multiplayer Supply Chain Simulation</p>
 
                     <div className="space-y-4">
                         <button
                             onClick={() => setView('join_class')}
-                            className="w-full bg-indigo-600 text-white font-bold text-xl px-8 py-4 rounded-full hover:bg-indigo-700 hover:shadow-xl transition-all"
+                            className="w-full gradient-bg text-white font-bold text-xl px-8 py-4 rounded-full hover:shadow-2xl transform hover:scale-105 transition-all"
                         >
                             👨‍🎓 Join Class
                         </button>
@@ -143,10 +151,10 @@ function LobbyScreen({ onSessionReady, onJoinClass, onInstructorAccess }) {
                         >
                             🎲 Independent Room
                         </button>
-                        <div className="pt-6 border-t border-gray-700 mt-6">
+                        <div className="pt-6 border-t border-gray-200 mt-6">
                             <button
                                 onClick={() => setView('instructor_pin')}
-                                className="w-full bg-gray-700 text-gray-300 font-bold text-lg px-8 py-3 rounded-full hover:bg-purple-700 hover:text-white transition-all"
+                                className="w-full bg-gray-100 text-gray-700 font-bold text-lg px-8 py-3 rounded-full hover:bg-purple-100 hover:text-purple-700 transition-all"
                             >
                                 👨‍🏫 Instructor Access
                             </button>
@@ -159,15 +167,15 @@ function LobbyScreen({ onSessionReady, onJoinClass, onInstructorAccess }) {
 
     if (view === 'join_class') {
         return (
-            <div className="min-h-screen bg-gray-900 flex items-center justify-center p-6">
-                <div className="bg-gray-800 rounded-3xl shadow-2xl p-10 max-w-lg w-full border border-gray-700 text-center">
-                    <h2 className="text-3xl font-bold text-white mb-6">Join Class</h2>
-                    <p className="text-gray-400 mb-6">Enter the class code provided by your instructor.</p>
+            <div className="min-h-screen gradient-bg flex items-center justify-center p-6">
+                <div className="bg-white rounded-3xl card-shadow p-10 max-w-lg w-full text-center">
+                    <h2 className="text-3xl font-bold text-gray-800 mb-6">Join Class</h2>
+                    <p className="text-gray-500 mb-6">Enter the class code provided by your instructor.</p>
                     <input
                         type="text"
                         value={classCode}
                         onChange={(e) => setClassCode(e.target.value.toUpperCase())}
-                        className="w-full bg-gray-700 border-2 border-gray-600 text-white rounded-lg px-4 py-4 text-center text-3xl font-mono tracking-widest focus:border-indigo-500 focus:outline-none mb-6"
+                        className="w-full bg-white border-2 border-gray-200 text-gray-800 rounded-lg px-4 py-4 text-center text-3xl font-mono tracking-widest focus:border-indigo-500 focus:outline-none mb-6"
                         placeholder="CLASS1"
                         maxLength={6}
                     />
@@ -189,9 +197,9 @@ function LobbyScreen({ onSessionReady, onJoinClass, onInstructorAccess }) {
 
     if (view === 'independent') {
         return (
-            <div className="min-h-screen bg-gray-900 flex items-center justify-center p-6">
-                <div className="bg-gray-800 rounded-3xl shadow-2xl p-10 max-w-lg w-full text-center border border-gray-700">
-                    <h2 className="text-2xl font-bold text-white mb-6">Independent Room</h2>
+            <div className="min-h-screen gradient-bg flex items-center justify-center p-6">
+                <div className="bg-white rounded-3xl card-shadow p-10 max-w-lg w-full text-center">
+                    <h2 className="text-2xl font-bold text-gray-800 mb-6">Independent Room</h2>
                     <div className="space-y-4">
                         <button
                             onClick={() => setView('create_indep')}
@@ -215,23 +223,23 @@ function LobbyScreen({ onSessionReady, onJoinClass, onInstructorAccess }) {
     // -- Independent Create / Join Views (Preserved from old implementation) --
     if (view === 'create_indep') {
         return (
-            <div className="min-h-screen bg-gray-900 flex items-center justify-center p-6">
-                <div className="bg-gray-800 rounded-3xl shadow-2xl p-10 max-w-lg w-full border border-gray-700">
-                    <h2 className="text-2xl font-bold text-white mb-6 text-center">Create Room</h2>
+            <div className="min-h-screen gradient-bg flex items-center justify-center p-6">
+                <div className="bg-white rounded-3xl card-shadow p-10 max-w-lg w-full">
+                    <h2 className="text-2xl font-bold text-gray-800 mb-6 text-center">Create Room</h2>
                     <div className="space-y-4">
                         <div>
-                            <label className="block text-gray-300 font-medium mb-1 text-sm">Your Name</label>
+                            <label className="block text-gray-700 font-medium mb-1 text-sm">Your Name</label>
                             <input
                                 type="text"
                                 value={name}
                                 onChange={(e) => setName(e.target.value)}
-                                className="w-full bg-gray-700 border-2 border-gray-600 text-white rounded-lg px-4 py-3 mb-2 focus:border-blue-500 focus:outline-none"
+                                className="w-full bg-white border-2 border-gray-200 text-gray-800 rounded-lg px-4 py-3 mb-2 focus:border-blue-500 focus:outline-none"
                                 placeholder="Your name"
                                 maxLength={20}
                             />
                         </div>
                         <div>
-                            <label className="block text-gray-300 font-medium mb-2 text-sm">Select Your Role</label>
+                            <label className="block text-gray-700 font-medium mb-2 text-sm">Select Your Role</label>
                             <div className="grid grid-cols-2 gap-3">
                                 {MULTIPLAYER_ROLES.map(role => {
                                     const info = ROLE_LABELS[role];
@@ -239,10 +247,10 @@ function LobbyScreen({ onSessionReady, onJoinClass, onInstructorAccess }) {
                                         <button
                                             key={role}
                                             onClick={() => setSelectedRole(role)}
-                                            className={`p-3 rounded-xl border-2 transition-all text-center ${selectedRole === role ? 'border-blue-500 bg-blue-900/40' : 'border-gray-600 hover:border-blue-400 bg-gray-700'}`}
+                                            className={`p-3 rounded-xl border-2 transition-all text-center ${selectedRole === role ? 'border-blue-500 bg-blue-50 shadow-md' : 'border-gray-200 hover:border-blue-400 bg-gray-50'}`}
                                         >
                                             <span className="text-xl block">{info.icon}</span>
-                                            <span className="text-xs font-bold text-white">{info.name}</span>
+                                            <span className="text-xs font-bold text-gray-800">{info.name}</span>
                                         </button>
                                     );
                                 })}
@@ -252,7 +260,7 @@ function LobbyScreen({ onSessionReady, onJoinClass, onInstructorAccess }) {
                         <button
                             onClick={handleCreateIndependent}
                             disabled={loading}
-                            className={`w-full font-bold text-xl px-8 py-4 rounded-full transition-all ${loading ? 'bg-gray-600 text-gray-400' : 'bg-blue-600 text-white hover:bg-blue-700'}`}
+                            className={`w-full font-bold text-xl px-8 py-4 rounded-full transition-all ${loading ? 'bg-gray-200 text-gray-500 cursor-not-allowed' : 'bg-blue-600 text-white hover:bg-blue-700'}`}
                         >
                             {loading ? 'Creating...' : 'Create & Join Room'}
                         </button>
@@ -265,15 +273,15 @@ function LobbyScreen({ onSessionReady, onJoinClass, onInstructorAccess }) {
 
     if (view === 'join_indep') {
         return (
-            <div className="min-h-screen bg-gray-900 flex items-center justify-center p-6">
-                <div className="bg-gray-800 rounded-3xl shadow-2xl p-10 max-w-lg w-full border border-gray-700">
-                    <h2 className="text-2xl font-bold text-white mb-6 text-center">Join Room</h2>
+            <div className="min-h-screen gradient-bg flex items-center justify-center p-6">
+                <div className="bg-white rounded-3xl card-shadow p-10 max-w-lg w-full">
+                    <h2 className="text-2xl font-bold text-gray-800 mb-6 text-center">Join Room</h2>
                     <div className="space-y-4">
                         <input
                             type="text"
                             value={roomCode}
                             onChange={(e) => setRoomCode(e.target.value.toUpperCase())}
-                            className="w-full bg-gray-700 border-2 border-gray-600 text-white rounded-lg px-4 py-3 text-center text-2xl font-mono tracking-widest mb-2"
+                            className="w-full bg-white border-2 border-gray-200 text-gray-800 rounded-lg px-4 py-3 text-center text-2xl font-mono tracking-widest mb-2 focus:border-blue-500 focus:outline-none"
                             placeholder="CODE"
                             maxLength={6}
                         />
@@ -281,12 +289,12 @@ function LobbyScreen({ onSessionReady, onJoinClass, onInstructorAccess }) {
                             type="text"
                             value={name}
                             onChange={(e) => setName(e.target.value)}
-                            className="w-full bg-gray-700 border-2 border-gray-600 text-white rounded-lg px-4 py-3 mb-2"
+                            className="w-full bg-white border-2 border-gray-200 text-gray-800 rounded-lg px-4 py-3 mb-2 focus:border-blue-500 focus:outline-none"
                             placeholder="Your Name"
                             maxLength={20}
                         />
                         <div>
-                            <label className="block text-gray-300 font-medium mb-2 text-sm">Select Your Role</label>
+                            <label className="block text-gray-700 font-medium mb-2 text-sm">Select Your Role</label>
                             <div className="grid grid-cols-2 gap-3">
                                 {MULTIPLAYER_ROLES.map(role => {
                                     const info = ROLE_LABELS[role];
@@ -294,10 +302,10 @@ function LobbyScreen({ onSessionReady, onJoinClass, onInstructorAccess }) {
                                         <button
                                             key={role}
                                             onClick={() => setSelectedRole(role)}
-                                            className={`p-3 rounded-xl border-2 transition-all text-center ${selectedRole === role ? 'border-blue-500 bg-blue-900/40' : 'border-gray-600 hover:border-blue-400 bg-gray-700'}`}
+                                            className={`p-3 rounded-xl border-2 transition-all text-center ${selectedRole === role ? 'border-blue-500 bg-blue-50 shadow-md' : 'border-gray-200 hover:border-blue-400 bg-gray-50'}`}
                                         >
                                             <span className="text-xl block">{info.icon}</span>
-                                            <span className="text-xs font-bold text-white">{info.name}</span>
+                                            <span className="text-xs font-bold text-gray-800">{info.name}</span>
                                         </button>
                                     );
                                 })}
@@ -307,7 +315,7 @@ function LobbyScreen({ onSessionReady, onJoinClass, onInstructorAccess }) {
                         <button
                             onClick={handleJoinIndependent}
                             disabled={loading}
-                            className={`w-full font-bold text-xl px-8 py-4 rounded-full transition-all ${loading ? 'bg-gray-600 text-gray-400' : 'bg-green-600 text-white hover:bg-green-700'}`}
+                            className={`w-full font-bold text-xl px-8 py-4 rounded-full transition-all ${loading ? 'bg-gray-200 text-gray-500 cursor-not-allowed' : 'bg-green-600 text-white hover:bg-green-700'}`}
                         >
                             {loading ? 'Joining...' : 'Join Room'}
                         </button>
@@ -321,14 +329,14 @@ function LobbyScreen({ onSessionReady, onJoinClass, onInstructorAccess }) {
     // -- Instructor Views --
     if (view === 'instructor_pin') {
         return (
-            <div className="min-h-screen bg-gray-900 flex items-center justify-center p-6">
-                <div className="bg-gray-800 rounded-3xl shadow-2xl p-10 max-w-lg w-full border border-gray-700 text-center">
-                    <h2 className="text-2xl font-bold text-white mb-6">Instructor Access</h2>
+            <div className="min-h-screen gradient-bg flex items-center justify-center p-6">
+                <div className="bg-white rounded-3xl card-shadow p-10 max-w-lg w-full text-center">
+                    <h2 className="text-2xl font-bold text-gray-800 mb-6">Instructor Access</h2>
                     <input
                         type="password"
                         value={pin}
                         onChange={(e) => setPin(e.target.value)}
-                        className="w-full bg-gray-700 border-2 border-gray-600 text-white rounded-lg px-4 py-3 text-center text-2xl tracking-widest mb-6 focus:border-purple-500 focus:outline-none"
+                        className="w-full bg-white border-2 border-gray-200 text-gray-800 rounded-lg px-4 py-3 text-center text-2xl tracking-widest mb-6 focus:border-purple-500 focus:outline-none"
                         placeholder="PIN"
                     />
                     <button
@@ -346,38 +354,38 @@ function LobbyScreen({ onSessionReady, onJoinClass, onInstructorAccess }) {
 
     if (view === 'create_class') {
         return (
-            <div className="min-h-screen bg-gray-900 flex items-center justify-center p-6">
-                <div className="bg-gray-800 rounded-3xl shadow-2xl p-10 max-w-lg w-full border border-gray-700">
-                    <h2 className="text-2xl font-bold text-white mb-6 text-center">Create Tournament Class</h2>
+            <div className="min-h-screen gradient-bg flex items-center justify-center p-6">
+                <div className="bg-white rounded-3xl card-shadow p-10 max-w-lg w-full">
+                    <h2 className="text-2xl font-bold text-gray-800 mb-6 text-center">Create Tournament Class</h2>
                     <div className="space-y-4">
                         <div>
-                            <label className="block text-gray-300 font-medium mb-1 text-sm">Instructor Name</label>
+                            <label className="block text-gray-700 font-medium mb-1 text-sm">Instructor Name</label>
                             <input
                                 type="text"
                                 value={name}
                                 onChange={(e) => setName(e.target.value)}
-                                className="w-full bg-gray-700 border-2 border-gray-600 text-white rounded-lg px-4 py-3 focus:border-purple-500 focus:outline-none"
+                                className="w-full bg-white border-2 border-gray-200 text-gray-800 rounded-lg px-4 py-3 focus:border-purple-500 focus:outline-none"
                                 placeholder="Prof. Smith"
                                 maxLength={20}
                             />
                         </div>
                         <div>
-                            <label className="block text-gray-300 font-medium mb-1 text-sm">Number of Teams (Max 40)</label>
+                            <label className="block text-gray-700 font-medium mb-1 text-sm">Number of Teams (Max 40)</label>
                             <input
                                 type="number"
                                 min="1"
                                 max="40"
                                 value={numTeams}
                                 onChange={(e) => setNumTeams(e.target.value)}
-                                className="w-full bg-gray-700 border-2 border-gray-600 text-white rounded-lg px-4 py-3 focus:border-purple-500 focus:outline-none"
+                                className="w-full bg-white border-2 border-gray-200 text-gray-800 rounded-lg px-4 py-3 focus:border-purple-500 focus:outline-none"
                             />
-                            <p className="text-xs text-gray-400 mt-1">Pre-generates isolated game sessions for students to join.</p>
+                            <p className="text-xs text-gray-500 mt-1">Pre-generates isolated game sessions for students to join.</p>
                         </div>
                         {error && <p className="text-red-400 text-sm text-center">{error}</p>}
                         <button
                             onClick={handleCreateClass}
                             disabled={loading}
-                            className={`w-full font-bold text-xl px-8 py-4 rounded-full transition-all ${loading ? 'bg-gray-600 text-gray-400' : 'bg-purple-600 text-white hover:bg-purple-700'}`}
+                            className={`w-full font-bold text-xl px-8 py-4 rounded-full transition-all ${loading ? 'bg-gray-200 text-gray-500 cursor-not-allowed' : 'bg-purple-600 text-white hover:bg-purple-700'}`}
                         >
                             {loading ? 'Creating...' : 'Create Class'}
                         </button>

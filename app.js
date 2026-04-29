@@ -110,6 +110,18 @@ function App() {
         setScreen('home');
     };
 
+    const handleLeaveWaitingRoom = () => {
+        const classCode = sessionInfo && sessionInfo.classCode;
+        setSessionData(null);
+        if (classCode) {
+            setSessionInfo({ classCode });
+            setScreen('class_lobby');
+        } else {
+            setSessionInfo(null);
+            setScreen('lobby');
+        }
+    };
+
     const handleTurnAdvance = (newGameState, newTurn, isCompleted, shouldResolve) => {
         if (isCompleted) {
             setGameState(newGameState);
@@ -710,6 +722,15 @@ function App() {
         setScreen('home');
     };
 
+    const handleExitGame = () => {
+        setRoundResults(null);
+        setRoundDecisions({});
+        setSessionInfo(null);
+        setSessionData(null);
+        setGameMode(null);
+        setScreen('mode_select');
+    };
+
     const handleGoToLogistics = () => {
         setScreen('logistics');
     };
@@ -985,6 +1006,7 @@ function App() {
         return (
             <LobbyScreen
                 onSessionReady={handleSessionReady}
+                onBack={() => setScreen('mode_select')}
                 onJoinClass={(code) => {
                     setSessionInfo({ classCode: code });
                     setScreen('class_lobby');
@@ -1026,7 +1048,7 @@ function App() {
     // Waiting room screen (for independent multiplayer)
     if (screen === 'waitingRoom') {
         if (sessionInfo.classCode && !sessionData) {
-            return <div className="min-h-screen bg-gray-900 flex items-center justify-center text-white text-2xl animate-pulse">Entering Class...</div>;
+            return <div className="min-h-screen gradient-bg flex items-center justify-center text-white text-2xl animate-pulse">Entering Class...</div>;
         }
         return (
             <WaitingRoomScreen
@@ -1036,6 +1058,7 @@ function App() {
                 isInstructor={sessionInfo.isInstructor}
                 isIndependent={!sessionInfo.classCode}
                 onGameStart={handleGameStart}
+                onBack={handleLeaveWaitingRoom}
             />
         );
     }
@@ -1043,7 +1066,7 @@ function App() {
     // Classroom waiting screen (forces view when status is waiting)
     if (sessionData && sessionData.status === 'waiting_for_instructor' && screen !== 'admin_panel') {
         return (
-            <div className="min-h-screen bg-gray-900 flex flex-col items-center justify-center p-6 text-center">
+            <div className="min-h-screen gradient-bg flex flex-col items-center justify-center p-6 text-center">
                 <div className="bg-gray-800 p-12 rounded-3xl border border-gray-700 shadow-2xl max-w-lg w-full animate-pulse">
                     <div className="text-6xl mb-6">👨‍🏫</div>
                     <h2 className="text-3xl font-bold text-white mb-4">Waiting for Instructor</h2>
@@ -1137,6 +1160,7 @@ function App() {
                         gameMode={gameMode}
                         sessionInfo={sessionInfo}
                         sessionData={sessionData}
+                        onExit={handleExitGame}
                     />
                 )}
                 {screen === 'sales' && (

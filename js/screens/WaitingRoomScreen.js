@@ -1,5 +1,5 @@
 // Waiting Room Screen — shows players joining, instructor can start
-function WaitingRoomScreen({ roomCode, playerName, role, isInstructor, isIndependent, onGameStart }) {
+function WaitingRoomScreen({ roomCode, playerName, role, isInstructor, isIndependent, onGameStart, onBack }) {
     const [session, setSession] = useState(null);
     const [copied, setCopied] = useState(false);
 
@@ -30,8 +30,18 @@ function WaitingRoomScreen({ roomCode, playerName, role, isInstructor, isIndepen
     const allRolesFilled = MULTIPLAYER_ROLES.every(function (r) { return players[r] !== null; });
 
     return (
-        <div className="min-h-screen bg-gray-900 flex items-center justify-center p-6">
+        <div className="min-h-screen gradient-bg flex items-center justify-center p-6">
             <div className="bg-gray-800 rounded-3xl shadow-2xl p-10 max-w-xl w-full border border-gray-700">
+                {onBack && (
+                    <div className="flex justify-end mb-6">
+                        <button
+                            onClick={onBack}
+                            className="bg-gray-700 text-gray-200 font-medium px-5 py-2 rounded-full hover:bg-red-600 hover:text-white transition-colors"
+                        >
+                            Exit
+                        </button>
+                    </div>
+                )}
                 <div className="text-center mb-6">
                     <h2 className="text-2xl font-bold text-white mb-1">Waiting Room</h2>
                     <p className="text-gray-400 text-sm">

@@ -1,5 +1,5 @@
 // Home Screen Component
-function HomeScreen({ onStartTurn, currentTurn, totalTurns, onGoToLogistics, onGoToSales, onGoToPurchasing, completedModules, onAdvanceTurn, gameState, gameMode, sessionInfo, sessionData }) {
+function HomeScreen({ onStartTurn, currentTurn, totalTurns, onGoToLogistics, onGoToSales, onGoToPurchasing, completedModules, onAdvanceTurn, onExit, gameState, gameMode, sessionInfo, sessionData }) {
     const isMultiplayer = gameMode === 'multi' && sessionInfo;
     const myRole = isMultiplayer ? sessionInfo.role : null;
 
@@ -25,6 +25,14 @@ function HomeScreen({ onStartTurn, currentTurn, totalTurns, onGoToLogistics, onG
     return (
         <div className="min-h-screen gradient-bg flex items-center justify-center p-6">
             <div className="bg-white rounded-3xl card-shadow p-12 max-w-2xl w-full">
+                <div className="flex justify-end mb-6">
+                    <button
+                        onClick={onExit}
+                        className="bg-gray-100 text-gray-700 font-medium px-5 py-2 rounded-full hover:bg-red-50 hover:text-red-600 transition-colors"
+                    >
+                        Exit
+                    </button>
+                </div>
                 <div className="text-center">
                     <h1 className="text-5xl font-bold text-gray-800 mb-4">Label & Co.</h1>
                     <h2 className="text-2xl text-gray-600 mb-8">Supply Chain Simulation</h2>
