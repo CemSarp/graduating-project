@@ -361,22 +361,11 @@ function LogisticsScreen({ gameState, onSubmitDecision, onBackToHome }) {
     return (
         <div className="min-h-screen bg-gray-50 p-6">
             {/* Header */}
-            <div className="max-w-7xl mx-auto mb-6">
-                <div className="bg-white rounded-xl card-shadow p-6 flex justify-between items-center">
-                    <div>
-                        <h1 className="text-3xl font-bold text-gray-800">🚚 Logistics</h1>
-                        <p className="text-gray-600 mt-1">
-                            Deploy your fleet to cover customer demand. You own {garageFleet.length} truck{garageFleet.length !== 1 ? 's' : ''}.
-                        </p>
-                    </div>
-                    <button
-                        onClick={onBackToHome}
-                        className="bg-gray-200 text-gray-700 px-6 py-2 rounded-lg hover:bg-gray-300 transition-colors"
-                    >
-                        ← Home
-                    </button>
-                </div>
-            </div>
+            <ModuleHeader
+                title="🚚 Logistics"
+                subtitle={`Deploy your fleet to cover customer demand. You own ${garageFleet.length} truck${garageFleet.length !== 1 ? 's' : ''}.`}
+                onBack={onBackToHome}
+            />
 
             <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-6">
                 {/* Left Column */}

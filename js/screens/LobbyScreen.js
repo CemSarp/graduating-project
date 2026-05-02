@@ -119,6 +119,27 @@ function LobbyScreen({ onSessionReady, onJoinClass, onInstructorAccess, onBack }
         </button>
     );
 
+    const renderRoleSelector = () => (
+        <div>
+            <label className="block text-gray-700 font-medium mb-2 text-sm">Select Your Role</label>
+            <div className="grid grid-cols-2 gap-3">
+                {MULTIPLAYER_ROLES.map(role => {
+                    const info = ROLE_LABELS[role];
+                    return (
+                        <button
+                            key={role}
+                            onClick={() => setSelectedRole(role)}
+                            className={`p-3 rounded-xl border-2 transition-all text-center ${selectedRole === role ? 'border-blue-500 bg-blue-50 shadow-md' : 'border-gray-200 hover:border-blue-400 bg-gray-50'}`}
+                        >
+                            <span className="text-xl block">{info.icon}</span>
+                            <span className="text-xs font-bold text-gray-800">{info.name}</span>
+                        </button>
+                    );
+                })}
+            </div>
+        </div>
+    );
+
     // ==========================================
     // RENDER VIEWS
     // ==========================================
@@ -238,24 +259,7 @@ function LobbyScreen({ onSessionReady, onJoinClass, onInstructorAccess, onBack }
                                 maxLength={20}
                             />
                         </div>
-                        <div>
-                            <label className="block text-gray-700 font-medium mb-2 text-sm">Select Your Role</label>
-                            <div className="grid grid-cols-2 gap-3">
-                                {MULTIPLAYER_ROLES.map(role => {
-                                    const info = ROLE_LABELS[role];
-                                    return (
-                                        <button
-                                            key={role}
-                                            onClick={() => setSelectedRole(role)}
-                                            className={`p-3 rounded-xl border-2 transition-all text-center ${selectedRole === role ? 'border-blue-500 bg-blue-50 shadow-md' : 'border-gray-200 hover:border-blue-400 bg-gray-50'}`}
-                                        >
-                                            <span className="text-xl block">{info.icon}</span>
-                                            <span className="text-xs font-bold text-gray-800">{info.name}</span>
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        </div>
+                        {renderRoleSelector()}
                         {error && <p className="text-red-400 text-sm text-center">{error}</p>}
                         <button
                             onClick={handleCreateIndependent}
@@ -293,24 +297,7 @@ function LobbyScreen({ onSessionReady, onJoinClass, onInstructorAccess, onBack }
                             placeholder="Your Name"
                             maxLength={20}
                         />
-                        <div>
-                            <label className="block text-gray-700 font-medium mb-2 text-sm">Select Your Role</label>
-                            <div className="grid grid-cols-2 gap-3">
-                                {MULTIPLAYER_ROLES.map(role => {
-                                    const info = ROLE_LABELS[role];
-                                    return (
-                                        <button
-                                            key={role}
-                                            onClick={() => setSelectedRole(role)}
-                                            className={`p-3 rounded-xl border-2 transition-all text-center ${selectedRole === role ? 'border-blue-500 bg-blue-50 shadow-md' : 'border-gray-200 hover:border-blue-400 bg-gray-50'}`}
-                                        >
-                                            <span className="text-xl block">{info.icon}</span>
-                                            <span className="text-xs font-bold text-gray-800">{info.name}</span>
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        </div>
+                        {renderRoleSelector()}
                         {error && <p className="text-red-400 text-sm text-center">{error}</p>}
                         <button
                             onClick={handleJoinIndependent}

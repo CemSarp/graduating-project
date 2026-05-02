@@ -4,24 +4,7 @@
 // Initialize Firebase service before React renders
 FirebaseService.init();
 
-const SAVE_KEY = 'labelco_save';
-
 function App() {
-    // Check for saved game on load
-    const loadSavedState = () => {
-        try {
-            const saved = localStorage.getItem(SAVE_KEY);
-            if (saved) {
-                return JSON.parse(saved);
-            }
-        } catch (e) {
-            console.warn('Failed to load saved game:', e);
-        }
-        return null;
-    };
-
-    const savedState = loadSavedState();
-    const [showResumePrompt, setShowResumePrompt] = useState(savedState !== null && savedState.currentTurn > 1);
     const [screen, setScreen] = useState('mode_select');
     const [gameState, setGameState] = useState(() => createInitialGameState());
     const [roundResults, setRoundResults] = useState(null);
@@ -70,25 +53,11 @@ function App() {
         }
     }, [sessionData, screen]);
 
-    // Auto-save to localStorage whenever gameState changes (single-player only)
-    useEffect(() => {
-        if (gameMode === 'single') {
-            try {
-                localStorage.setItem(SAVE_KEY, JSON.stringify(gameState));
-            } catch (e) {
-                console.warn('Failed to save game:', e);
-            }
-        }
-    }, [gameState, gameMode]);
+
 
     const handleSelectSinglePlayer = () => {
         setGameMode('single');
-        const saved = loadSavedState();
-        if (saved && saved.currentTurn > 1) {
-            setShowResumePrompt(true);
-        } else {
-            setScreen('home');
-        }
+        setScreen('home');
     };
 
     const handleSelectMultiplayer = () => {
@@ -162,28 +131,9 @@ function App() {
 
     // ── End Firestore multiplayer handlers ──
 
-    const handleResumeGame = () => {
-        const saved = loadSavedState();
-        if (saved) {
-            setGameState(saved);
-        }
-        setShowResumePrompt(false);
-        setScreen('home');
-    };
 
-    const handleNewGame = () => {
-        localStorage.removeItem(SAVE_KEY);
-        setGameState(createInitialGameState());
-        setShowResumePrompt(false);
-        setScreen('home');
-    };
 
-    // Helper: check if current player can access a role (multiplayer)
-    const canAccessRole = (role) => {
-        if (gameMode !== 'multi' || !sessionInfo) return true;
-        if (sessionInfo.isInstructor) return true;
-        return sessionInfo.role === role;
-    };
+
 
     const handleStartTurn = () => {
         setScreen('production');
@@ -709,7 +659,6 @@ function App() {
     };
 
     const handleRestart = () => {
-        localStorage.removeItem(SAVE_KEY);
         setGameState(createInitialGameState());
         setRoundResults(null);
         setRoundDecisions({});
@@ -1090,34 +1039,7 @@ function App() {
         );
     }
 
-    // Resume/New Game prompt
-    if (showResumePrompt) {
-        return (
-            <div className="min-h-screen gradient-bg flex items-center justify-center p-6">
-                <div className="bg-white rounded-3xl card-shadow p-12 max-w-lg w-full text-center">
-                    <h1 className="text-4xl font-bold text-gray-800 mb-4">Label & Co.</h1>
-                    <p className="text-lg text-gray-600 mb-2">Saved game found!</p>
-                    <p className="text-gray-500 mb-8">
-                        Turn {savedState.currentTurn} / {GAME_CONFIG.totalTurns} | Net Worth: ₺{savedState.financials.netWorth.toLocaleString()}
-                    </p>
-                    <div className="space-y-4">
-                        <button
-                            onClick={handleResumeGame}
-                            className="w-full gradient-bg text-white font-bold text-xl px-8 py-4 rounded-full hover:shadow-2xl transform hover:scale-105 transition-all"
-                        >
-                            Resume Game
-                        </button>
-                        <button
-                            onClick={handleNewGame}
-                            className="w-full bg-gray-200 text-gray-700 font-bold text-xl px-8 py-4 rounded-full hover:bg-gray-300 transition-all"
-                        >
-                            New Game
-                        </button>
-                    </div>
-                </div>
-            </div>
-        );
-    }
+
 
     const showSidebar = screen !== 'final' && screen !== 'investment_vote';
     const contentMargin = showSidebar ? (sidebarExpanded ? 'ml-80' : 'ml-12') : '';
