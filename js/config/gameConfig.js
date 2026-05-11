@@ -21,8 +21,7 @@ const GameConfig = {
         //       Production only charges conversion cost.
         conversionCost: 12,         // ₺ cost to assemble one finished unit
         scrapProbability: 0.05,     // 5% chance of a scrap event per turn
-        scrapAmount: 0.02,          // 2% of batch scrapped when event fires
-        instructorPin: 'admin1234'  // PIN required for Instructor/Admin panel access
+        scrapAmount: 0.02           // 2% of batch scrapped when event fires
     },
 
     // -------------------------------------------------------------------------

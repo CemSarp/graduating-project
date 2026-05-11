@@ -3,24 +3,48 @@
 
 var FirebaseService = {
     db: null,
+    initPromise: null,
 
     // Initialize Firebase app and get Firestore instance
     init: function () {
-        try {
+        var self = this;
+
+        if (this.db) {
+            return Promise.resolve(true);
+        }
+
+        if (this.initPromise) {
+            return this.initPromise;
+        }
+
+        this.initPromise = Promise.resolve()
+            .then(function () {
+                if (typeof FirebaseConfigLoader !== 'undefined') {
+                    return FirebaseConfigLoader.load();
+                }
+                if (typeof FIREBASE_CONFIG !== 'undefined' && FIREBASE_CONFIG) {
+                    return FIREBASE_CONFIG;
+                }
+                throw new Error('Firebase runtime config loader is not available');
+            })
+            .then(function (config) {
             if (typeof firebase === 'undefined') {
-                console.warn('Firebase SDK not loaded');
-                return false;
+                    throw new Error('Firebase SDK not loaded');
             }
             if (!firebase.apps || firebase.apps.length === 0) {
-                firebase.initializeApp(FIREBASE_CONFIG);
+                    firebase.initializeApp(config);
             }
-            this.db = firebase.firestore();
+                self.db = firebase.firestore();
             console.log('FirebaseService initialized (Firestore)');
             return true;
-        } catch (e) {
+            })
+            .catch(function (e) {
             console.warn('FirebaseService init failed:', e.message);
+                self.initPromise = null;
             return false;
-        }
+            });
+
+        return this.initPromise;
     },
 
     // Helper: Check if adding new sessions will exceed the global limit (100)

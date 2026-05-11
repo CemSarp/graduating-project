@@ -42,6 +42,49 @@ npx serve .
 
 ---
 
+## 🚢 Vercel Deployment
+
+This project is deployable as a static Vercel site with two small serverless API endpoints:
+
+- `/api/runtime-config` reads Firebase web configuration from Vercel environment variables.
+- `/api/verify-instructor-pin` verifies the instructor PIN server-side.
+
+Set these environment variables in Vercel before deploying:
+
+```bash
+FIREBASE_API_KEY=
+FIREBASE_AUTH_DOMAIN=
+FIREBASE_PROJECT_ID=
+FIREBASE_STORAGE_BUCKET=
+FIREBASE_MESSAGING_SENDER_ID=
+FIREBASE_APP_ID=
+ADMIN_PIN=
+```
+
+Local Vercel testing:
+
+```bash
+npm install -g vercel
+vercel link
+vercel env pull .env.local
+vercel dev
+```
+
+Production deploy:
+
+```bash
+vercel --prod
+```
+
+### Security Notes
+
+- Do not commit `.env`, `.env.local`, or Vercel project files containing real environment values.
+- The instructor PIN is no longer stored in frontend source. Configure it only as `ADMIN_PIN` in Vercel.
+- Firebase web API keys are not private credentials, but they should not be hardcoded in the repository. The deployed browser still receives the Firebase web config at runtime because direct Firestore access requires it.
+- Firestore security rules remain the real protection for database reads/writes. Restrict writes to the expected `sessions` shape and lock down any admin-only operations in your Firebase project.
+
+---
+
 ## 📁 Project Structure
 
 ```

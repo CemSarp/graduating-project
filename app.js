@@ -1,15 +1,14 @@
 // Main App Component - Orchestrator
 // All configs, helpers, and screen components are loaded via separate <script> tags
 
-// Initialize Firebase service before React renders
-FirebaseService.init();
-
 function App() {
     const [screen, setScreen] = useState('mode_select');
     const [gameState, setGameState] = useState(() => createInitialGameState());
     const [roundResults, setRoundResults] = useState(null);
     const [roundDecisions, setRoundDecisions] = useState({});
     const [sidebarExpanded, setSidebarExpanded] = useState(false);
+    const [firebaseReady, setFirebaseReady] = useState(false);
+    const [firebaseError, setFirebaseError] = useState('');
 
     // Multiplayer state (legacy — kept for single-player backward compat)
     const [gameMode, setGameMode] = useState(null); // 'single' or 'multi'
@@ -19,6 +18,15 @@ function App() {
     // Firestore multiplayer state
     const [sessionInfo, setSessionInfo] = useState(null); // { roomCode, role, playerName, isInstructor }
     const [sessionData, setSessionData] = useState(null); // Real-time session document data
+
+    useEffect(() => {
+        FirebaseService.init().then(function (ready) {
+            setFirebaseReady(ready);
+            if (!ready) {
+                setFirebaseError('Firebase multiplayer is not configured. Set the Vercel environment variables from .env.example.');
+            }
+        });
+    }, []);
 
     // Subscribe to multiplayer session to keep UI and gameState in sync during sequential turns
     useEffect(() => {
@@ -61,6 +69,10 @@ function App() {
     };
 
     const handleSelectMultiplayer = () => {
+        if (!firebaseReady) {
+            alert(firebaseError || 'Firebase multiplayer is still loading. Please try again in a moment.');
+            return;
+        }
         setGameMode('multi');
         setScreen('lobby');
     };

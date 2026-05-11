@@ -1,12 +1,51 @@
-// Firebase configuration for Label & Co. multiplayer
-const FIREBASE_CONFIG = {
-    apiKey: "AIzaSyA02KuyN4ZQ3WB-uRsl7hE7B-fZR5Rj5Yk",
-    authDomain: "label-and-co.firebaseapp.com",
-    projectId: "label-and-co",
-    storageBucket: "label-and-co.firebasestorage.app",
-    messagingSenderId: "271359598357",
-    appId: "1:271359598357:web:b32e4133a31bd9b99b931c"
-};
+// Firebase runtime configuration is served by Vercel from environment variables.
+// Keep API keys out of this source file; set them in Vercel instead.
+var FIREBASE_CONFIG = null;
+
+var FirebaseConfigLoader = (function () {
+    var configPromise = null;
+
+    function validateConfig(config) {
+        var required = ['apiKey', 'authDomain', 'projectId', 'storageBucket', 'messagingSenderId', 'appId'];
+        var missing = required.filter(function (key) {
+            return !config || !config[key];
+        });
+
+        if (missing.length > 0) {
+            throw new Error('Missing Firebase config values: ' + missing.join(', '));
+        }
+
+        return config;
+    }
+
+    function load() {
+        if (configPromise) return configPromise;
+
+        configPromise = fetch('/api/runtime-config', {
+            method: 'GET',
+            cache: 'no-store',
+            headers: { 'Accept': 'application/json' }
+        })
+            .then(function (response) {
+                return response.json().then(function (payload) {
+                    if (!response.ok) {
+                        throw new Error(payload.error || 'Unable to load Firebase runtime config');
+                    }
+                    return payload;
+                });
+            })
+            .then(function (payload) {
+                FIREBASE_CONFIG = validateConfig(payload.firebase);
+                return FIREBASE_CONFIG;
+            });
+
+        return configPromise;
+    }
+
+    return {
+        load: load
+    };
+})();
 
 // Room code generation
 function generateRoomCode() {

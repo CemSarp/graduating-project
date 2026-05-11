@@ -89,14 +89,40 @@ function LobbyScreen({ onSessionReady, onJoinClass, onInstructorAccess, onBack }
 
     // -- Instructor Methods --
     const handleVerifyPin = () => {
-        const expectedPin = (typeof GAME_CONFIG !== 'undefined' && GAME_CONFIG.instructorPin) ? GAME_CONFIG.instructorPin : 'admin1234';
-        if (pin === expectedPin) {
-            setError('');
-            setPin('');
-            setView('create_class');
-        } else {
-            setError('Invalid PIN');
-        }
+        setLoading(true);
+        setError('');
+
+        fetch('/api/verify-instructor-pin', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
+            },
+            body: JSON.stringify({ pin })
+        })
+            .then(function (response) {
+                return response.json().then(function (payload) {
+                    if (!response.ok) {
+                        throw new Error(payload.error || 'Unable to verify PIN');
+                    }
+                    return payload;
+                });
+            })
+            .then(function (payload) {
+                if (payload.valid) {
+                    setError('');
+                    setPin('');
+                    setView('create_class');
+                } else {
+                    setError('Invalid PIN');
+                }
+            })
+            .catch(function (err) {
+                setError(err.message || 'Unable to verify PIN');
+            })
+            .finally(function () {
+                setLoading(false);
+            });
     };
 
     const handleCreateClass = () => {
@@ -328,9 +354,10 @@ function LobbyScreen({ onSessionReady, onJoinClass, onInstructorAccess, onBack }
                     />
                     <button
                         onClick={handleVerifyPin}
-                        className="w-full bg-purple-600 text-white font-bold text-xl px-8 py-4 rounded-full hover:bg-purple-700 transition-all mb-2"
+                        disabled={loading}
+                        className={`w-full font-bold text-xl px-8 py-4 rounded-full transition-all mb-2 ${loading ? 'bg-gray-200 text-gray-500 cursor-not-allowed' : 'bg-purple-600 text-white hover:bg-purple-700'}`}
                     >
-                        Verify
+                        {loading ? 'Verifying...' : 'Verify'}
                     </button>
                     {error && <p className="text-red-400 text-sm mb-4">{error}</p>}
                     {renderBackButton()}
