@@ -153,16 +153,32 @@ function App() {
 
     const handleSubmitDecision = (decision) => {
         const { mpsQuantity, capacityInvestment, mrp } = decision;
+        const selectedInvestment = capacityInvestment || { increase: 0, cost: 0 };
+        const currentGoal = (gameState.production && gameState.production.currentGoal)
+            ? gameState.production.currentGoal
+            : createEmptyProductionGoal(gameState.currentTurn);
+        const currentGoalQuantity = Math.max(0, currentGoal.mpsQuantity || 0);
+        const nextTargetTurn = gameState.currentTurn + 1;
+        const nextProductionGoal = createProductionGoal(
+            nextTargetTurn,
+            mpsQuantity,
+            mrp.boxesNeeded,
+            mrp.labelsNeeded
+        );
 
-        // Random crisis (20% chance)
-        const crisis = Math.random() < 0.2 ? CRISIS_SCENARIOS[Math.floor(Math.random() * CRISIS_SCENARIOS.length)] : null;
+        // Random crisis only affects an actual current production run.
+        const crisis = currentGoalQuantity > 0 && Math.random() < 0.2
+            ? CRISIS_SCENARIOS[Math.floor(Math.random() * CRISIS_SCENARIOS.length)]
+            : null;
 
-        // Get scrap reduction from Sales quality investment
-        const scrapReduction = getScrapReduction(gameState.salesData.strategicDecisions);
+        // Current-turn strategy affects current production; newly submitted Sales strategy starts next turn.
+        const activeStrategicChoices = getCurrentStrategicChoices(gameState);
+        const scrapReduction = getScrapReduction(activeStrategicChoices);
 
         // Get investment effects
         const investmentEffects = getActiveInvestmentEffects(gameState);
         const investmentScrapReduction = (investmentEffects && investmentEffects.scrapReduction) || 0;
+        const investmentCapacityBonus = (investmentEffects && investmentEffects.capacityBonus) || 0;
 
         // Calculate actual production with potential scrap
         let scrapRate = Math.max(0, GAME_CONFIG.scrapAmount - scrapReduction - investmentScrapReduction);
@@ -170,16 +186,17 @@ function App() {
         let productionCancelled = false;
 
         if (crisis) {
-            if (crisis.scrapIncrease) scrapRate = Math.max(0, crisis.scrapIncrease - scrapReduction);
+            if (crisis.scrapIncrease) scrapRate = Math.max(0, crisis.scrapIncrease - scrapReduction - investmentScrapReduction);
             if (crisis.costMultiplier) costMultiplier = crisis.costMultiplier;
             if (crisis.productionCancel) productionCancelled = true;
         }
 
-        // Cap production by available materials from centralized inventory
+        // Cap current execution by available materials and current effective capacity.
         const availableBoxes = gameState.inventory.boxes;
         const availableLabels = gameState.inventory.labels;
         const materialCap = Math.min(availableBoxes, availableLabels);
-        const effectiveMPS = Math.min(mpsQuantity, materialCap);
+        const executionCapacity = gameState.capacity + investmentCapacityBonus;
+        const effectiveMPS = Math.min(currentGoalQuantity, materialCap, executionCapacity);
 
         let actualProduction = effectiveMPS;
         let scrap = 0;
@@ -192,27 +209,28 @@ function App() {
             actualProduction = effectiveMPS - scrap;
         }
 
-        // Calculate efficiency (with investment capacity bonus)
-        const investmentCapacityBonus = (investmentEffects && investmentEffects.capacityBonus) || 0;
-        const newCapacity = gameState.capacity + capacityInvestment.increase + investmentCapacityBonus;
-        const capacityUtilization = newCapacity > 0 ? actualProduction / newCapacity : 0;
+        // Capacity investment increases future base capacity. Active strategic investments stay temporary.
+        const newCapacity = gameState.capacity + selectedInvestment.increase;
+        const capacityUtilization = executionCapacity > 0 ? actualProduction / executionCapacity : 0;
         const fireRate = effectiveMPS > 0 ? scrap / effectiveMPS : 0;
         const efficiency = Math.max(0, capacityUtilization - fireRate);
 
         // Calculate costs
         const conversionCost = (actualProduction * GAME_CONFIG.conversionCost * costMultiplier);
-        const investmentCostVal = capacityInvestment.cost;
+        const investmentCostVal = selectedInvestment.cost;
         const holdingRate = GameConfig.production.holdingCostFinishedProduct || 2.20;
         const holdingCost = gameState.inventory.finishedProducts * holdingRate;
         const totalCost = conversionCost + investmentCostVal + holdingCost;
 
         const results = {
-            mpsQuantity,
+            targetTurn: currentGoal.targetTurn || gameState.currentTurn,
+            mpsQuantity: currentGoalQuantity,
             effectiveMPS,
             materialCap,
             actualProduction,
             scrap,
             efficiency,
+            nextGoal: nextProductionGoal,
             costs: {
                 conversion: conversionCost,
                 investment: investmentCostVal,
@@ -222,7 +240,7 @@ function App() {
             crisis
         };
 
-        // Consume materials from centralized inventory
+        // Consume materials from centralized inventory for the current execution.
         const consumedBoxes = effectiveMPS;
         const consumedLabels = effectiveMPS;
 
@@ -235,17 +253,16 @@ function App() {
 
         const newHistory = [...gameState.history, {
             turn: gameState.currentTurn,
+            targetTurn: currentGoal.targetTurn || gameState.currentTurn,
+            plannedProduction: currentGoalQuantity,
+            nextPlannedProduction: nextProductionGoal.mpsQuantity,
             efficiency,
             actualProduction,
             scrap
         }];
 
-        // Store MRP output for purchasing to read
-        const newProductionMRP = {
-            boxesNeeded: mrp.boxesNeeded,
-            labelsNeeded: mrp.labelsNeeded,
-            mpsQuantity: mpsQuantity
-        };
+        // Store next-goal MRP output for Purchasing to read.
+        const newProductionMRP = nextProductionGoal;
 
         // Log crisis if it happened
         const newCrisisLog = [...gameState.crisisLog];
@@ -267,6 +284,17 @@ function App() {
             ...gameState,
             capacity: newCapacity,
             inventory: newInventory,
+            production: {
+                ...(gameState.production || {}),
+                currentGoal,
+                nextGoal: nextProductionGoal,
+                lastExecutedGoal: {
+                    ...currentGoal,
+                    effectiveMPS,
+                    actualProduction,
+                    scrap
+                }
+            },
             purchasing: {
                 ...gameState.purchasing
             },
@@ -302,15 +330,28 @@ function App() {
         // Fetch all decisions from Firestore turn sub-collection
         const roomCode = sessionInfo.roomCode;
         const turn = gameState.currentTurn;
+        const sessionRef = FirebaseService.db.collection('sessions').doc(roomCode);
+        const turnRef = sessionRef.collection('turns').doc(String(turn));
 
-        FirebaseService.db.collection('sessions').doc(roomCode)
-            .collection('turns').doc(String(turn)).get()
-            .then(function (doc) {
-                if (!doc.exists) {
+        Promise.all([sessionRef.get(), turnRef.get()])
+            .then(function (docs) {
+                var sessionDoc = docs[0];
+                var turnDoc = docs[1];
+                if (!sessionDoc.exists) {
+                    console.error('Session document not found');
+                    return;
+                }
+                var session = sessionDoc.data();
+                if (session.currentTurn !== turn) {
+                    console.warn('Skipping stale round resolution for turn', turn, 'current turn is', session.currentTurn);
+                    return;
+                }
+                if (!turnDoc.exists) {
                     console.error('Turn document not found');
                     return;
                 }
-                var turnData = doc.data();
+                var turnData = turnDoc.data();
+                var latestGameState = session.gameState || gameState;
                 var decisions = {
                     sales: turnData.salesDecision || roundDecisions.sales || {},
                     production: turnData.productionDecision || roundDecisions.production || {},
@@ -318,7 +359,7 @@ function App() {
                     logistics: turnData.logisticsDecision || roundDecisions.logistics || {}
                 };
 
-                var resolved = resolveRound(gameState, decisions);
+                var resolved = resolveRound(latestGameState, decisions);
                 var finalState = resolved.newGameState;
                 
                 if (turn < (typeof GAME_CONFIG !== 'undefined' ? GAME_CONFIG.totalTurns : 6)) {
@@ -349,9 +390,9 @@ function App() {
         const lg = decisions.logistics || {};
 
         // ── PHASE 3: Hidden market resolution ──
-        const strategicChoices = sd.strategicChoices || gs.salesData.strategicDecisions;
-        const forecast = sd.forecast || gs.systemRequirement;
-        const forecastMethod = sd.forecastMethod || 'manual';
+        const strategicChoices = gs.currentStrategicChoices || (gs.salesData && gs.salesData.strategicDecisions) || createNeutralStrategicChoices();
+        const forecast = gs.currentDemandForecast || gs.systemRequirement;
+        const forecastMethod = gs.currentForecastMethod || 'sample_forecast';
 
         const demandHistory = gs.salesData.demandHistory;
         const trendForecast = calculateTrendForecast(demandHistory);
@@ -443,6 +484,7 @@ function App() {
             sales: {
                 forecast,
                 forecastMethod,
+                nextForecast: sd.forecast || gs.nextDemandForecast || null,
                 actualDemand,
                 unitsSold,
                 lostSales,
@@ -453,19 +495,25 @@ function App() {
                 strategicCosts
             },
             production: {
+                targetTurn: pd.targetTurn || turn,
                 mpsQuantity: pd.mpsQuantity || 0,
                 effectiveMPS: pd.effectiveMPS || 0,
                 materialCap: pd.materialCap || 0,
                 actualProduction: pd.actualProduction || 0,
                 scrap: pd.scrap || 0,
                 efficiency: pd.efficiency || 0,
+                nextGoal: pd.nextGoal || null,
                 totalCost: productionCost,
                 crisis: pd.crisis || null
             },
             purchasing: {
                 orders: pu.orders || { boxes: { quantity: 0 }, labels: { quantity: 0 } },
+                targetTurn: pu.projections ? pu.projections.targetTurn : null,
+                desiredProduction: pu.projections ? pu.projections.desiredProduction : null,
                 endingBoxes: pu.projections ? pu.projections.endingBoxes : gs.inventory.boxes,
                 endingLabels: pu.projections ? pu.projections.endingLabels : gs.inventory.labels,
+                boxShortage: pu.projections ? pu.projections.boxShortage : 0,
+                labelShortage: pu.projections ? pu.projections.labelShortage : 0,
                 arrivedOrders: pu.arrivedOrders || [],
                 pendingOrders: pu.pendingOrders || gs.purchasing.pendingOrders,
                 totalCost: purchasingCost,
@@ -504,7 +552,7 @@ function App() {
             ...gs.salesData,
             forecastHistory: [
                 ...gs.salesData.forecastHistory,
-                { turn, forecast, actualDemand, accuracy: forecastAccuracy, revenue }
+                { turn, forecast, forecastMethod, actualDemand, accuracy: forecastAccuracy, revenue }
             ],
             demandHistory: [
                 ...gs.salesData.demandHistory,
@@ -514,6 +562,8 @@ function App() {
             unitsSold,
             forecastAccuracy,
             revenue,
+            currentForecast: forecast,
+            strategicDecisions: strategicChoices,
             totalRevenue: gs.salesData.totalRevenue + revenue
         };
 
@@ -566,8 +616,8 @@ function App() {
         if (nextPurchasingState.activeConstruction && nextPurchasingState.activeConstruction.arrivalTurn <= nextTurn) {
             const upgConfig = PURCHASING_CONFIG.warehouseUpgrades[nextPurchasingState.activeConstruction.type];
             nextPurchasingState.warehouseCapacity = Math.round(nextPurchasingState.warehouseCapacity * (1 + upgConfig.capacityBoost));
-            GameConfig.purchasing.holdingCostBox = Math.round(GameConfig.purchasing.holdingCostBox * (1 - upgConfig.holdingCostReduction) * 100) / 100;
-            GameConfig.purchasing.holdingCostLabel = Math.round(GameConfig.purchasing.holdingCostLabel * (1 - upgConfig.holdingCostReduction) * 100) / 100;
+            nextPurchasingState.holdingCostBox = Math.round((nextPurchasingState.holdingCostBox || PURCHASING_CONFIG.holdingCostBox) * (1 - upgConfig.holdingCostReduction) * 100) / 100;
+            nextPurchasingState.holdingCostLabel = Math.round((nextPurchasingState.holdingCostLabel || PURCHASING_CONFIG.holdingCostLabel) * (1 - upgConfig.holdingCostReduction) * 100) / 100;
             nextPurchasingState.upgradeCount = (nextPurchasingState.upgradeCount || 0) + 1;
             nextPurchasingState.activeConstruction = null;
         }
@@ -579,15 +629,16 @@ function App() {
             nextInvestment.activeInvestment = null;
         }
 
-        return {
+        const preRollState = {
             ...currentState,
-            currentTurn: nextTurn,
             inventory: nextInventoryState,
             purchasing: nextPurchasingState,
             investment: nextInvestment,
             completedModules: { sales: false, production: false, purchasing: false, logistics: false },
             logistics: { ...currentState.logistics }
         };
+
+        return rollPlanningTargetsForward(preRollState);
     };
 
     // Called from RoundSummaryScreen "Continue" button — advances the turn
@@ -702,20 +753,23 @@ function App() {
 
     const handleSalesDecision = (decision) => {
         const { forecast, forecastMethod, strategicChoices } = decision;
+        const targetTurn = decision.targetTurn || (gameState.currentTurn + 1);
 
         setRoundDecisions(prev => ({
             ...prev,
-            sales: { forecast, forecastMethod, strategicChoices }
+            sales: { forecast, forecastMethod, strategicChoices, targetTurn }
         }));
 
         const newState = {
             ...gameState,
-            systemRequirement: forecast,
-            activeDemands: typeof generateActiveDemands === 'function' ? generateActiveDemands(forecast, 12, 17) : {},
+            nextDemandForecast: forecast,
+            nextForecastMethod: forecastMethod,
+            nextStrategicChoices: strategicChoices,
             salesData: {
                 ...gameState.salesData,
-                currentForecast: forecast,
-                strategicDecisions: strategicChoices
+                pendingForecast: forecast,
+                pendingForecastMethod: forecastMethod,
+                pendingStrategicDecisions: strategicChoices
             },
             completedModules: { ...gameState.completedModules, sales: true }
         };
@@ -724,7 +778,7 @@ function App() {
 
         // Multiplayer: submit turn and go to home screen
         if (gameMode === 'multi' && sessionInfo) {
-            submitAndWait('sales', { forecast, forecastMethod, strategicChoices }, newState);
+            submitAndWait('sales', { forecast, forecastMethod, strategicChoices, targetTurn }, newState);
         } else {
             setScreen('home');
         }
@@ -735,8 +789,12 @@ function App() {
     };
 
     const handlePurchasingDecision = (decision) => {
-        const { orders, financials, projections, warehouseUpgrade } = decision;
+        const { orders, financials, warehouseUpgrade } = decision;
         const currentTurn = gameState.purchasing.currentTurn;
+        const targetTurn = decision.targetTurn || (gameState.productionMRP && gameState.productionMRP.targetTurn) || (currentTurn + 1);
+        const desiredProduction = decision.desiredProduction !== undefined
+            ? decision.desiredProduction
+            : ((gameState.productionMRP && gameState.productionMRP.mpsQuantity) || 0);
 
         // Crisis Logic (10% chance)
         const crisis = Math.random() < 0.10 ? PURCHASING_CRISES[Math.floor(Math.random() * PURCHASING_CRISES.length)] : null;
@@ -762,10 +820,15 @@ function App() {
         // Lead Time: Add orders to pending queue
         let newPendingOrders = [...gameState.purchasing.pendingOrders];
 
+        let newBoxesArrivingByTarget = 0;
+        let newLabelsArrivingByTarget = 0;
+
         if (effectiveBoxQty > 0 && orders.boxes.supplier) {
             const boxLeadTime = orders.boxes.supplier.leadTime;
+            const arrivalTurn = currentTurn + boxLeadTime;
+            if (arrivalTurn <= targetTurn) newBoxesArrivingByTarget += effectiveBoxQty;
             newPendingOrders.push({
-                arrivalTurn: currentTurn + boxLeadTime,
+                arrivalTurn,
                 boxes: effectiveBoxQty,
                 labels: 0,
                 supplierName: orders.boxes.supplier.name,
@@ -775,8 +838,10 @@ function App() {
 
         if (effectiveLabelQty > 0 && orders.labels.supplier) {
             const labelLeadTime = orders.labels.supplier.leadTime;
+            const arrivalTurn = currentTurn + labelLeadTime;
+            if (arrivalTurn <= targetTurn) newLabelsArrivingByTarget += effectiveLabelQty;
             newPendingOrders.push({
-                arrivalTurn: currentTurn + labelLeadTime,
+                arrivalTurn,
                 boxes: 0,
                 labels: effectiveLabelQty,
                 supplierName: orders.labels.supplier.name,
@@ -801,19 +866,26 @@ function App() {
             };
         }
 
-        // Inventory Calculation
-        const requirement = gameState.systemRequirement;
+        // Inventory Projection for Production's saved target turn.
         const startBoxes = gameState.inventory.boxes;
         const startLabels = gameState.inventory.labels;
+        const pendingBoxesByTarget = (gameState.purchasing.pendingOrders || [])
+            .filter(order => order.arrivalTurn <= targetTurn)
+            .reduce((sum, order) => sum + (order.boxes || 0), 0);
+        const pendingLabelsByTarget = (gameState.purchasing.pendingOrders || [])
+            .filter(order => order.arrivalTurn <= targetTurn)
+            .reduce((sum, order) => sum + (order.labels || 0), 0);
+        const boxesAvailableByTarget = startBoxes + pendingBoxesByTarget + newBoxesArrivingByTarget;
+        const labelsAvailableByTarget = startLabels + pendingLabelsByTarget + newLabelsArrivingByTarget;
 
-        const newBoxes = Math.max(0, startBoxes - requirement);
-        const newLabels = Math.max(0, startLabels - requirement);
+        const newBoxes = Math.max(0, boxesAvailableByTarget - desiredProduction);
+        const newLabels = Math.max(0, labelsAvailableByTarget - desiredProduction);
 
-        const boxShortage = Math.max(0, requirement - startBoxes);
-        const labelShortage = Math.max(0, requirement - startLabels);
+        const boxShortage = Math.max(0, desiredProduction - boxesAvailableByTarget);
+        const labelShortage = Math.max(0, desiredProduction - labelsAvailableByTarget);
 
-        const boxHoldingRate = PURCHASING_CONFIG.holdingCostBox || 1.5;
-        const labelHoldingRate = PURCHASING_CONFIG.holdingCostLabel || 1.0;
+        const boxHoldingRate = gameState.purchasing.holdingCostBox || PURCHASING_CONFIG.holdingCostBox || 1.5;
+        const labelHoldingRate = gameState.purchasing.holdingCostLabel || PURCHASING_CONFIG.holdingCostLabel || 1.0;
         const boxHoldingCost = Math.round(startBoxes * boxHoldingRate);
         const labelHoldingCost = Math.round(startLabels * labelHoldingRate);
         const holdingCost = boxHoldingCost + labelHoldingCost;
@@ -839,6 +911,10 @@ function App() {
                 grandTotal
             },
             projections: {
+                targetTurn,
+                desiredProduction,
+                boxesAvailableByTarget,
+                labelsAvailableByTarget,
                 endingBoxes: newBoxes,
                 endingLabels: newLabels,
                 boxShortage,
@@ -884,6 +960,8 @@ function App() {
                 totalCost: gameState.purchasing.totalCost + grandTotal,
                 pendingOrders: stillPending,
                 warehouseCapacity: newWarehouseCapacity,
+                holdingCostBox: gameState.purchasing.holdingCostBox || PURCHASING_CONFIG.holdingCostBox,
+                holdingCostLabel: gameState.purchasing.holdingCostLabel || PURCHASING_CONFIG.holdingCostLabel,
                 totalHoldingCost: gameState.purchasing.totalHoldingCost + totalStorageCost,
                 activeConstruction: newActiveConstruction,
                 currentTurn: currentTurn < GAME_CONFIG.totalTurns ? currentTurn : currentTurn
@@ -905,7 +983,7 @@ function App() {
     const handleLogisticsDecision = (decision) => {
         const { fleet: fleetPlan, transportCost, totalDelivered, totalDemandTarget, efficiency, truckPurchaseCost, newOwnedFleet } = decision;
 
-        const logisticsBonus = getLogisticsBonus(gameState.salesData.strategicDecisions);
+        const logisticsBonus = getLogisticsBonus(getCurrentStrategicChoices(gameState));
         const investmentEffects = getActiveInvestmentEffects(gameState);
         const fleetReduction = (investmentEffects && investmentEffects.transportCostReduction) || 0;
         const totalLogisticsDiscount = Math.min(0.5, logisticsBonus + fleetReduction);

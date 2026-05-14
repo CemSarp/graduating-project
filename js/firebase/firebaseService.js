@@ -152,23 +152,110 @@ var FirebaseService = {
     // Submit a player's turn decision
     submitTurn: function (roomCode, role, decisionData, currentTurn, newGameState) {
         var db = this.db;
-        var turnDocRef = db.collection('sessions').doc(roomCode)
-            .collection('turns').doc(String(currentTurn));
+        var self = this;
+        var sessionRef = db.collection('sessions').doc(roomCode);
+        var turnDocRef = sessionRef.collection('turns').doc(String(currentTurn));
 
         var turnUpdate = {};
         turnUpdate[role + 'Decision'] = decisionData;
+        turnUpdate[role + 'SubmittedAt'] = firebase.firestore.FieldValue.serverTimestamp();
 
         var submissionUpdate = {};
         submissionUpdate['submissions.' + role] = true;
+        submissionUpdate.updatedAt = firebase.firestore.FieldValue.serverTimestamp();
         
-        if (newGameState) {
-            submissionUpdate['gameState'] = newGameState;
+        return db.runTransaction(function (transaction) {
+            return transaction.get(sessionRef).then(function (doc) {
+                if (!doc.exists) throw new Error('Session not found');
+
+                var data = doc.data();
+                if (data.currentTurn !== currentTurn) {
+                    throw new Error('This turn is no longer active. Refresh the game state before submitting.');
+                }
+                if (data.submissions && data.submissions[role]) {
+                    throw new Error('This role has already submitted for the current turn.');
+                }
+                var requiredRoles = {
+                    production: ['sales'],
+                    purchasing: ['production'],
+                    logistics: ['purchasing']
+                }[role] || [];
+                for (var i = 0; i < requiredRoles.length; i++) {
+                    if (!data.submissions || !data.submissions[requiredRoles[i]]) {
+                        throw new Error('Previous role must submit before ' + role + '.');
+                    }
+                }
+
+                if (newGameState) {
+                    submissionUpdate.gameState = self.mergeSubmittedGameState(role, data.gameState, newGameState);
+                }
+
+                transaction.set(turnDocRef, turnUpdate, { merge: true });
+                transaction.update(sessionRef, submissionUpdate);
+            });
+        });
+    },
+
+    // Merge only the submitting role's state changes into the latest Firestore state.
+    // This keeps a stale/reloaded tab from replacing earlier role updates in the same turn.
+    mergeSubmittedGameState: function (role, latestState, submittedState) {
+        if (!submittedState) return latestState;
+        if (!latestState) return submittedState;
+
+        var merged = Object.assign({}, latestState);
+
+        var latestCompleted = latestState.completedModules || {};
+        var submittedCompleted = submittedState.completedModules || {};
+        merged.completedModules = {};
+        ['sales', 'production', 'purchasing', 'logistics'].forEach(function (moduleName) {
+            merged.completedModules[moduleName] = Boolean(latestCompleted[moduleName] || submittedCompleted[moduleName]);
+        });
+        merged.completedModules[role] = true;
+
+        switch (role) {
+            case 'sales':
+                merged.nextDemandForecast = submittedState.nextDemandForecast;
+                merged.nextForecastMethod = submittedState.nextForecastMethod;
+                merged.nextStrategicChoices = submittedState.nextStrategicChoices;
+                merged.salesData = Object.assign(
+                    {},
+                    latestState.salesData || {},
+                    {
+                        pendingForecast: submittedState.salesData && submittedState.salesData.pendingForecast,
+                        pendingForecastMethod: submittedState.salesData && submittedState.salesData.pendingForecastMethod,
+                        pendingStrategicDecisions: submittedState.salesData && submittedState.salesData.pendingStrategicDecisions
+                    }
+                );
+                break;
+            case 'production':
+                merged.inventory = submittedState.inventory;
+                merged.capacity = submittedState.capacity;
+                merged.production = submittedState.production;
+                merged.productionMRP = submittedState.productionMRP;
+                merged.history = submittedState.history;
+                merged.totalCost = submittedState.totalCost;
+                break;
+            case 'purchasing':
+                merged.purchasing = submittedState.purchasing;
+                break;
+            case 'logistics':
+                merged.logistics = submittedState.logistics;
+                break;
         }
 
-        return turnDocRef.set(turnUpdate, { merge: true })
-            .then(function () {
-                return db.collection('sessions').doc(roomCode).update(submissionUpdate);
-            });
+        var latestLog = latestState.crisisLog || [];
+        var submittedLog = submittedState.crisisLog || [];
+        var seen = {};
+        merged.crisisLog = [];
+        latestLog.concat(submittedLog).forEach(function (entry) {
+            var key = JSON.stringify(entry);
+            if (!seen[key]) {
+                seen[key] = true;
+                merged.crisisLog.push(entry);
+            }
+        });
+
+        return merged;
     },
 
     // Advance to the next turn (called when all submissions are in)
@@ -182,6 +269,9 @@ var FirebaseService = {
 
                 var data = doc.data();
                 var totalTurns = (typeof GAME_CONFIG !== 'undefined' && GAME_CONFIG.totalTurns) || 20;
+                if (data.currentTurn !== currentTurn) {
+                    throw new Error('This round has already been resolved.');
+                }
 
                 // Write results to the turn sub-document
                 var turnRef = sessionRef.collection('turns').doc(String(currentTurn));

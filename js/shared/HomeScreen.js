@@ -42,14 +42,13 @@ function HomeScreen({ onStartTurn, currentTurn, totalTurns, onGoToLogistics, onG
                             Explore the <span className="font-bold text-purple-600">Supply Chain Modules</span>:
                         </p>
                         <ul className="text-left text-gray-700 space-y-2 mb-6">
-                            <li>📊 <strong>Sales:</strong> Forecast demand and make strategic decisions</li>
-                            <li>🏭 <strong>Production:</strong> Optimize production planning (MRP)</li>
-                            <li>🛒 <strong>Purchasing:</strong> Manage suppliers and material orders</li>
-                            <li>🚚 <strong>Logistics:</strong> Design efficient delivery routes (VRP)</li>
+                            <li>📊 <strong>Sales:</strong> Forecast next-turn demand and make strategic decisions</li>
+                            <li>🏭 <strong>Production:</strong> Execute saved goals and plan next-turn MPS</li>
+                            <li>🛒 <strong>Purchasing:</strong> Buy materials for Production's saved goal</li>
+                            <li>🚚 <strong>Logistics:</strong> Deliver current-turn demand</li>
                         </ul>
                         <p className="text-sm text-gray-600 italic border-l-4 border-purple-400 pl-4">
-                            Modules are interconnected: Sales demand drives Production,
-                            Production needs materials from Purchasing, and Logistics delivers finished goods.
+                            Modules are interconnected with a one-turn planning lag: current demand is delivered now, while Sales, Production, and Purchasing prepare the next round.
                         </p>
                     </div>
 

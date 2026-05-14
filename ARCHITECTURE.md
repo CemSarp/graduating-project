@@ -10,6 +10,8 @@ The simulation runs across multiple turns (default: 20), challenging players to 
 - **🛒 Purchasing**: Manage supplier relationships, optimize order quantities (EOQ), and monitor budgets.
 - **🚚 Logistics**: Optimize delivery routes across Turkey, manage vehicle constraints, and minimize transport costs.
 
+The core game loop uses a one-turn planning lag: Turn T resolves the current demand and saved production goal, while Sales and Production submit plans for Turn T+1 and Purchasing buys against Production's saved next-turn material requirement.
+
 ---
 
 ## 2. Technology Stack
@@ -76,10 +78,17 @@ The simulation includes a robust **Auto-Save System** powered by `localStorage`.
 
 ### Cross-Role Integration
 The simulation is fully integrated:
-- **Sales → Production**: Forecasted demand sets the production target (Requirement).
+- **Sales → Next Turn**: Sales forecasts Turn T+1 demand and chooses the strategy that becomes active next turn.
+- **Production → Purchasing**: Production executes the saved current goal, then saves the next MPS/MRP target for Purchasing.
+- **Purchasing → Production**: Supplier lead times determine whether orders arrive in time for the saved production target.
+- **Logistics → Current Turn**: Logistics distributes only the active current-turn customer demand.
 - **Sales → Logistics**: Logistics strategic investments reduce transport costs per km.
-- **Production → Purchasing**: MRP data identifies procurement needs.
-- **Purchasing → Production**: Order lead times and reliability define when production can actually run.
+
+The important state fields are:
+- `currentDemandForecast` / `nextDemandForecast`
+- `currentStrategicChoices` / `nextStrategicChoices`
+- `production.currentGoal` / `production.nextGoal` / `production.lastExecutedGoal`
+- `productionMRP`, which is the explicit material target Purchasing reads.
 
 ### Investment System
 Every 4 turns, players enter an **Investment Vote Screen** to spend ₺25,000 on long-term structural improvements:
@@ -98,6 +107,12 @@ Every 4 turns, players enter an **Investment Vote Screen** to spend ₺25,000 on
 - **Parameters**: Added dynamic slider inputs for Moving Average and Exponential Smoothing.
 - **UX**: Implemented collapsable history list and expanded trend visualization.
 - **Randomization**: Added ±10% noise to initial historical demand to ensure unique game starts.
+
+### v1.2 — Next-Round Workflow
+- Sales forecasts and strategy now become active on the following turn.
+- Production executes the previously saved goal and saves a new next-turn goal.
+- Purchasing reads Production's explicit MRP target and no longer applies a hidden demand buffer.
+- Firestore turn submission and round resolution now guard against stale or duplicate writes.
 
 ### v1.0 — Modularization & Architecture Refactor
 - Refactored monolithic 3,128-line `app.js` into **14 separate files**.

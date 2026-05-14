@@ -15,7 +15,7 @@ Students play as supply chain managers, making turn-by-turn decisions across 4 m
 | 🛒 **Purchasing** | Procurement Manager | Select suppliers, order materials, manage budget | Cost & Shortages |
 | 🚚 **Logistics** | Route Planner | Select customers, optimize routes, manage capacity | Route Efficiency |
 
-Each module operates **independently** — decisions in one module affect only that module's KPIs.
+Modules are connected through a **one-turn planning lag**. The current turn uses the forecast and production goal that were already locked in, while Sales, Production, and Purchasing prepare the next turn.
 
 ---
 
@@ -140,25 +140,25 @@ The simulation runs for **6 turns**. Each turn, the player navigates to one or m
 **📊 Sales (per turn):**
 ```
 Home → View demand history → Choose forecast method → Enter prediction → 
-Select strategic decisions → Submit → View accuracy & revenue → Home
+Select strategic decisions → Submit next-turn forecast/strategy → Home
 ```
 
 **🏭 Production (per turn):**
 ```
-Home → View requirements & capacity → Enter MPS → Choose investment → 
-Review MRP → Submit → View results (crisis may occur) → Home
+Home → Execute saved production goal → Enter next-turn MPS → Choose investment →
+Review next-turn MRP → Submit → Home
 ```
 
 **🛒 Purchasing (per turn):**
 ```
-Home → View material needs → Select suppliers → Enter quantities → 
-Review costs → Submit → View orders & shortages (crisis may occur) → Home
+Home → View Production's saved material target → Select suppliers → Enter quantities →
+Review lead-time coverage and costs → Submit orders → Home
 ```
 
-**🚚 Logistics (sandbox):**
+**🚚 Logistics (current turn):**
 ```
-Home → Select customers on map → Set vehicle capacity/speed → 
-View route, cost, and efficiency → Home
+Home → Select current-turn customers on map → Deploy fleet →
+View route, cost, and efficiency → Submit delivery plan → Home
 ```
 
 ---
@@ -168,22 +168,24 @@ View route, cost, and efficiency → Home
 ### Sales
 | Formula | Expression |
 |---------|------------|
-| Moving Average | `F_t = (D_(t-1) + D_(t-2) + D_(t-3)) / 3` |
-| Exponential Smoothing | `F_t = α × D_(t-1) + (1-α) × F_(t-1)`, α = 0.3 |
+| Moving Average | `F_(t+1) = average of recent demand history` |
+| Exponential Smoothing | `F_(t+1) = α × D_t + (1-α) × F_t`, α = 0.3 |
 | Forecast Accuracy | `1 - |D_actual - D_forecast| / D_actual` |
 | Revenue | `Actual Demand × Base Price × Price Multiplier` |
 
 ### Production
 | Formula | Expression |
 |---------|------------|
-| MRP | `Net Need = max(0, MPS - Current Stock)` |
+| Current Execution | `Run saved Production.currentGoal for the current turn` |
+| Next-Turn MRP | `Net Need = max(0, Next MPS - Projected Stock After Current Execution)` |
 | Efficiency | `(Actual Production / Capacity) - (Scrap / MPS)` |
 | Total Cost | `Material + Conversion + Investment` |
 
 ### Purchasing
 | Formula | Expression |
 |---------|------------|
-| EOQ | `√((2 × Demand × ₺100) / ₺2)` |
+| Planning Target | `ProductionMRP.mpsQuantity` for the saved next-turn production goal |
+| EOQ | `√((2 × Production Target × Ordering Cost) / Holding Cost)` |
 | Order Cost | `(Qty × Unit Price) + ₺100` per material |
 | Same-Supplier Discount | `Total × 10%` if both materials from same supplier |
 

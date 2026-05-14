@@ -2,13 +2,13 @@
 function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
     const [forecastValue, setForecastValue] = useState('');
     const [forecastMethod, setForecastMethod] = useState('moving_average');
-    const [strategicChoices, setStrategicChoices] = useState({
-        overall_strategy: 'none'
-    });
+    const [strategicChoices, setStrategicChoices] = useState(gameState.nextStrategicChoices || getNextStrategicChoices(gameState));
     const [movingAveragePeriods, setMovingAveragePeriods] = useState(3);
     const [smoothingAlpha, setSmoothingAlpha] = useState(SALES_CONFIG.smoothingAlpha);
     const [showMethodDetails, setShowMethodDetails] = useState(false);
-    const [historyCollapsed, setHistoryCollapsed] = useState(true);
+    const targetTurn = gameState.currentTurn + 1;
+    const currentWeek = gameState.currentTurn + 5;
+    const targetWeek = currentWeek + 1;
 
     // Safety check: ensure salesData exists with all required properties
     const salesData = (gameState && gameState.salesData) || {
@@ -34,13 +34,30 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
     const potentialRevenue = forecastValue
         ? parseInt(forecastValue) * SALES_CONFIG.basePrice * priceMultiplier
         : 0;
+    const visibleDemandHistory = salesData.demandHistory.slice(-5).map((record, index) => ({
+        ...record,
+        week: currentWeek - 5 + index
+    }));
+    const chartValues = [
+        ...visibleDemandHistory.map(r => r.demand),
+        gameState.currentDemandForecast || gameState.systemRequirement,
+        suggestedForecast,
+        parseInt(forecastValue) || 0
+    ].filter(v => v > 0);
+    const minChartDemand = Math.min(...chartValues);
+    const maxChartDemand = Math.max(...chartValues);
+    const chartRange = maxChartDemand - minChartDemand;
+    const getBarHeight = (value) => chartRange > 0
+        ? 110 + ((value - minChartDemand) / chartRange) * 130
+        : 180;
 
     const handleSubmit = () => {
         if (forecastValue && parseInt(forecastValue) > 0) {
             onSubmitDecision({
                 forecast: parseInt(forecastValue),
                 forecastMethod,
-                strategicChoices
+                strategicChoices,
+                targetTurn
             });
         }
     };
@@ -54,39 +71,9 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
                 onBack={onBackToHome}
             />
 
-            <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-4 gap-6">
                 {/* Left Column - Historical Data & Market Info */}
                 <div className="space-y-6">
-                    {/* Historical Demand Data */}
-                    <div className="bg-white rounded-xl card-shadow p-6">
-                        <div className="flex justify-between items-center mb-4">
-                            <h3 className="text-lg font-bold text-gray-800">
-                                📊 Historical Demand Data
-                            </h3>
-                            <button
-                                onClick={() => setHistoryCollapsed(!historyCollapsed)}
-                                className="text-blue-600 text-sm font-medium hover:underline"
-                            >
-                                {historyCollapsed ? 'Show All' : 'Show Less'}
-                            </button>
-                        </div>
-                        <div className="space-y-3">
-                            {(historyCollapsed ? salesData.demandHistory.slice(-3) : salesData.demandHistory).map((record, index) => (
-                                <div key={index} className="p-3 bg-blue-50 rounded-lg">
-                                    <div className="flex justify-between">
-                                        <span className="text-gray-600">Turn {record.turn}:</span>
-                                        <span className="font-bold text-blue-700">
-                                            {record.demand} units
-                                        </span>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                        <p className="text-xs text-gray-500 mt-3 italic">
-                            Use this historical data to forecast Turn {gameState.currentTurn} demand
-                        </p>
-                    </div>
-
                     {/* Market Information */}
                     <div className="bg-white rounded-xl card-shadow p-6">
                         <h3 className="text-lg font-bold text-gray-800 mb-4">
@@ -105,6 +92,14 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                 <span className="text-gray-600">Demand Volatility:</span>
                                 <span className="font-bold text-yellow-600">±15%</span>
                             </div>
+                            <div className="flex justify-between p-2 bg-blue-50 rounded">
+                                <span className="text-gray-600">Current Week Forecast:</span>
+                                <span className="font-bold text-blue-600">{gameState.currentDemandForecast || gameState.systemRequirement}</span>
+                            </div>
+                            <div className="flex justify-between p-2 bg-green-50 rounded">
+                                <span className="text-gray-600">You Forecast:</span>
+                                <span className="font-bold text-green-600">Week {targetWeek}</span>
+                            </div>
                         </div>
                     </div>
 
@@ -120,102 +115,89 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
                             </p>
                         </div>
                         <p className="text-xs text-gray-500 mt-3 italic">
-                            You cannot sell more than your production capacity + inventory.
+                            Current week demand uses the forecast locked before this turn. Your entry prepares Week {targetWeek}.
                         </p>
                     </div>
+                    <RoleInfoPanel role="Sales" title="How Sales Works">
+                        <p>
+                            Sales does not change this week's demand. This week already has a locked forecast and Logistics will distribute against that current demand.
+                        </p>
+                        <p className="mt-2">
+                            Your forecast and strategy are saved for Week {targetWeek}. When the round advances, that saved forecast becomes the active demand forecast used by Production, Purchasing, Logistics, and the forecast accuracy score.
+                        </p>
+                    </RoleInfoPanel>
                 </div>
 
                 {/* Middle Column - Demand Trend & Strategic Decisions */}
-                <div className="space-y-6">
+                <div className="space-y-6 lg:col-span-2">
                     {/* Demand Trend Visualization */}
                     <div className="bg-white rounded-xl card-shadow p-6">
                         <h3 className="text-lg font-bold text-gray-800 mb-4">
-                            📈 Demand Trend
+                            📈 Demand Trend and Forecast Timing
                         </h3>
 
-                        <div className="flex items-end justify-around h-80 bg-gray-50 rounded-lg p-4 overflow-x-auto whitespace-nowrap">
-                            {salesData.demandHistory.map((record, index) => {
-                                const forecastNum = parseInt(forecastValue) || 0;
-                                const allValues = [...salesData.demandHistory.map(r => r.demand), forecastNum, suggestedForecast].filter(v => v > 0);
-                                const minDemand = Math.min(...allValues);
-                                const maxDemand = Math.max(...allValues);
-
-                                // Use fixed pixel heights for better visibility (120-240px range for h-80)
-                                const range = maxDemand - minDemand;
-                                const heightPx = range > 0
-                                    ? 120 + ((record.demand - minDemand) / range) * 120
-                                    : 180;
-
-                                return (
-                                    <div className="flex flex-col items-center" key={index}>
+                        <div className="flex items-end gap-5 h-96 bg-gray-50 rounded-lg p-5 overflow-x-auto whitespace-nowrap">
+                            {visibleDemandHistory.map((record, index) => (
+                                    <div className="flex flex-col items-center min-w-[72px]" key={index}>
                                         <div className="text-xs font-bold text-gray-700 mb-1">
                                             {record.demand}
                                         </div>
                                         <div
-                                            className="w-8 sm:w-10 md:w-12 mx-1 bg-gradient-to-t from-blue-500 to-blue-300 rounded-t transition-all duration-300"
-                                            style={{ height: `${heightPx}px` }}
+                                            className="w-12 bg-gradient-to-t from-blue-500 to-blue-300 rounded-t transition-all duration-300"
+                                            style={{ height: `${getBarHeight(record.demand)}px` }}
                                         ></div>
                                         <div className="text-xs text-gray-500 mt-2">
-                                            T{record.turn}
+                                            Week {record.week}
                                         </div>
                                     </div>
-                                );
-                            })}
+                            ))}
+
+                            <div className="flex flex-col items-center min-w-[88px]">
+                                <div className="text-xs font-bold text-blue-700 mb-1">
+                                    {gameState.currentDemandForecast || gameState.systemRequirement}
+                                </div>
+                                <div
+                                    className="w-12 bg-gradient-to-t from-indigo-500 to-indigo-300 rounded-t border-2 border-indigo-700 transition-all duration-300"
+                                    style={{ height: `${getBarHeight(gameState.currentDemandForecast || gameState.systemRequirement)}px` }}
+                                ></div>
+                                <div className="text-xs text-indigo-700 mt-2 font-bold text-center">
+                                    Week {currentWeek}<br />Current
+                                </div>
+                            </div>
 
                             {/* Suggested Forecast bar */}
-                            <div className="flex flex-col items-center opacity-70">
+                            <div className="flex flex-col items-center opacity-80 min-w-[88px]">
                                 <div className="text-xs font-bold text-green-700 mb-1">
                                     {suggestedForecast}
                                 </div>
                                 <div
-                                    className="w-8 sm:w-10 md:w-12 mx-1 bg-gradient-to-t from-green-400 to-green-200 rounded-t border-2 border-dotted border-green-500 transition-all duration-300"
-                                    style={{
-                                        height: `${(() => {
-                                            const forecastNum = parseInt(forecastValue) || 0;
-                                            const allValues = [...salesData.demandHistory.map(r => r.demand), forecastNum, suggestedForecast].filter(v => v > 0);
-                                            const minDemand = Math.min(...allValues);
-                                            const maxDemand = Math.max(...allValues);
-                                            const range = maxDemand - minDemand;
-
-                                            return range > 0
-                                                ? 120 + ((suggestedForecast - minDemand) / range) * 120
-                                                : 180;
-                                        })()}px`
-                                    }}
+                                    className="w-12 bg-gradient-to-t from-green-400 to-green-200 rounded-t border-2 border-dotted border-green-500 transition-all duration-300"
+                                    style={{ height: `${getBarHeight(suggestedForecast)}px` }}
                                 ></div>
-                                <div className="text-xs text-green-600 mt-2 font-bold">
-                                    Suggested
+                                <div className="text-xs text-green-600 mt-2 font-bold text-center">
+                                    Week {targetWeek}<br />Suggested
                                 </div>
                             </div>
 
                             {/* Forecast prediction bar */}
                             {forecastValue && parseInt(forecastValue) > 0 && (
-                                <div className="flex flex-col items-center">
+                                <div className="flex flex-col items-center min-w-[88px]">
                                     <div className="text-xs font-bold text-purple-700 mb-1">
                                         {forecastValue}
                                     </div>
                                     <div
-                                        className="w-8 sm:w-10 md:w-12 mx-1 bg-gradient-to-t from-purple-500 to-purple-300 rounded-t border-2 border-dashed border-purple-600 transition-all duration-300"
-                                        style={{
-                                            height: `${(() => {
-                                                const forecastNum = parseInt(forecastValue);
-                                                const allValues = [...salesData.demandHistory.map(r => r.demand), forecastNum, suggestedForecast].filter(v => v > 0);
-                                                const minDemand = Math.min(...allValues);
-                                                const maxDemand = Math.max(...allValues);
-                                                const range = maxDemand - minDemand;
-
-                                                return range > 0
-                                                    ? 120 + ((forecastNum - minDemand) / range) * 120
-                                                    : 180;
-                                            })()}px`
-                                        }}
+                                        className="w-12 bg-gradient-to-t from-purple-500 to-purple-300 rounded-t border-2 border-dashed border-purple-600 transition-all duration-300"
+                                        style={{ height: `${getBarHeight(parseInt(forecastValue))}px` }}
                                     ></div>
-                                    <div className="text-xs text-purple-600 mt-2 font-bold">
-                                        Forecast
+                                    <div className="text-xs text-purple-600 mt-2 font-bold text-center">
+                                        Week {targetWeek}<br />Your Forecast
                                     </div>
                                 </div>
                             )}
                         </div>
+                        <p className="text-xs text-gray-500 mt-3">
+                            The blue historical bars are the last 5 weeks. The indigo bar is the current locked forecast. Green and purple are next-week planning values.
+                        </p>
                     </div>
 
                     {/* Strategic Decisions */}
@@ -358,7 +340,7 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
                         </h3>
 
                         <label className="block text-gray-700 font-medium mb-2">
-                            Demand Forecast for Turn {gameState.currentTurn}
+                            Demand Forecast for Week {targetWeek}
                         </label>
                         <input
                             type="number"
@@ -379,7 +361,7 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                     ₺{potentialRevenue.toLocaleString()}
                                 </p>
                                 <p className="text-xs text-gray-500 mt-1">
-                                    ({forecastValue} units × ₺{(SALES_CONFIG.basePrice * priceMultiplier).toFixed(2)})
+                                    ({forecastValue} planned units × ₺{(SALES_CONFIG.basePrice * priceMultiplier).toFixed(2)})
                                 </p>
                             </div>
                         )}

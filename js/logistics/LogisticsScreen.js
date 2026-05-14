@@ -44,6 +44,8 @@ function LogisticsScreen({ gameState, onSubmitDecision, onBackToHome }) {
     const totalDemand = activeCustomers
         .filter(c => selectedCustomers.includes(c.id))
         .reduce((sum, c) => sum + c.demand, 0);
+    const currentDemandToDistribute = activeCustomers.reduce((sum, c) => sum + c.demand, 0);
+    const futureSalesForecast = gameState.nextDemandForecast || gameState.currentDemandForecast || gameState.systemRequirement || 0;
 
     // ── Clarke-Wright Savings Algorithm ──
     // Builds the best single route for a given truck type respecting capacity,
@@ -184,7 +186,7 @@ function LogisticsScreen({ gameState, onSubmitDecision, onBackToHome }) {
     // Fleet summary
     const totalFleetCost = deployedFleet.reduce((sum, t) => sum + t.cost, 0);
     const totalUnitsDelivered = deployedFleet.reduce((sum, t) => sum + t.delivered, 0);
-    const totalDemandTarget = gameState.systemRequirement || 2000;
+    const totalDemandTarget = currentDemandToDistribute || gameState.currentDemandForecast || gameState.systemRequirement || 2000;
 
     const theoreticalMinCost = (totalUnitsDelivered / 2000) * 15000;
     const efficiency = totalFleetCost > 0 ? Math.min(1, theoreticalMinCost / totalFleetCost) : null;
@@ -370,6 +372,33 @@ function LogisticsScreen({ gameState, onSubmitDecision, onBackToHome }) {
             <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-6">
                 {/* Left Column */}
                 <div className="space-y-6 lg:col-span-1">
+                    <div className="bg-white rounded-xl card-shadow p-6">
+                        <h3 className="text-lg font-bold text-gray-800 mb-4">📦 Demand Timing</h3>
+                        <div className="grid grid-cols-2 gap-3">
+                            <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                                <p className="text-xs text-blue-700 font-bold mb-1">Distribute Now</p>
+                                <p className="text-2xl font-bold text-blue-700">{currentDemandToDistribute.toLocaleString()}</p>
+                                <p className="text-[10px] text-blue-600">current round units</p>
+                            </div>
+                            <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg">
+                                <p className="text-xs text-amber-700 font-bold mb-1">Future Forecast</p>
+                                <p className="text-2xl font-bold text-amber-700">{futureSalesForecast.toLocaleString()}</p>
+                                <p className="text-[10px] text-amber-600">for fleet planning</p>
+                            </div>
+                        </div>
+                        <p className="text-xs text-gray-500 mt-3">
+                            Purchased trucks are permanent and can help future rounds, but they do not change this round's demand.
+                        </p>
+                    </div>
+
+                    <RoleInfoPanel role="Logistics" title="How Logistics Works">
+                        <p>
+                            Logistics distributes only the current round's active demand from finished-goods stock. Future Sales forecasts are shown only to help you decide whether to expand the truck fleet.
+                        </p>
+                        <p className="mt-2">
+                            New Production goals are future plans, so Logistics cannot count that planned output as sellable stock this round.
+                        </p>
+                    </RoleInfoPanel>
 
                     {/* ── Vehicle & Fleet Builder ── */}
                     <div className="bg-white rounded-xl card-shadow p-6">

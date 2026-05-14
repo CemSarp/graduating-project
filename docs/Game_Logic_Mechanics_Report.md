@@ -471,36 +471,31 @@ ROUND START (time limit begins)
 +-- SALES MANAGER:
 |   1. Reviews demand history (last 3 periods)
 |   2. Picks forecasting method
-|   3. Enters demand forecast
-|   4. Makes strategic decisions (marketing, pricing, etc.)
-|   5. Submits -> system generates actual demand
-|   6. Sees results: accuracy, revenue, costs
-|   * Tells Production Manager: "Actual demand was X units"
+|   3. Enters demand forecast for NEXT round
+|   4. Makes strategic decisions for NEXT round
+|   5. Submits -> next forecast/strategy are saved
+|   * Current round still uses the forecast locked before the round began
 |
 +-- PRODUCTION MANAGER:
-|   1. Sees system requirement (from Sales)
+|   1. Executes the saved production goal for the current round
 |   2. Checks current inventory (boxes, labels, finished products)
-|   3. Sets MPS quantity (limited by capacity)
-|   4. Reviews MRP output (material needs calculated automatically)
+|   3. Sets MPS quantity for NEXT round (limited by capacity)
+|   4. Reviews next-round MRP output (material needs calculated automatically)
 |   5. Chooses capacity investment level
-|   6. Submits -> crisis check (20%) -> scrap calculated -> actual output determined
-|   7. Sees results: efficiency, scrap, costs
-|   * Tells Purchasing: "I need X boxes and Y labels next round"
-|   * Tells Logistics: "We produced Z finished units for delivery"
+|   6. Submits -> crisis check applies to current saved goal, next goal is saved
+|   * Tells Purchasing: "I need X boxes and Y labels for the saved next-round goal"
 |
 +-- PURCHASING MANAGER:
-|   1. Sees material requirements and current inventory
+|   1. Sees Production's saved material target and current inventory
 |   2. Reviews EOQ suggestion
 |   3. Selects supplier + quantity for boxes
 |   4. Selects supplier + quantity for labels
-|   5. Checks if within 10,000 budget
-|   6. Submits -> reliability check -> crisis check (10%) -> materials received
-|   7. Sees results: effective delivery, costs, inventory update
-|   * Tells Production: "We received X boxes and Y labels"
+|   5. Checks target-turn coverage, cost, warehouse capacity, and lead time
+|   6. Submits -> crisis check (10%) -> orders enter pending pipeline
 |
 +-- LOGISTICS MANAGER:
 |   1. Sees customer locations on Turkey map
-|   2. Selects which customers to serve
+|   2. Selects which current-round customers to serve
 |   3. Plans route sequence (click order matters)
 |   4. Adjusts vehicle capacity and speed
 |   5. Submits -> route distance and cost calculated

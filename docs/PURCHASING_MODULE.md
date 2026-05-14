@@ -2,7 +2,7 @@
 
 ## Overview
 
-The **Purchasing Module** puts the student in the role of **Procurement Manager**. Each turn, the player orders raw materials (boxes and labels) from suppliers, manages a budget, and balances cost against reliability. After submission, supplier reliability and potential crises affect the actual received quantity.
+The **Purchasing Module** puts the student in the role of **Procurement Manager**. Each turn, the player orders raw materials for Production's saved next-turn goal, balancing price, holding cost, warehouse capacity, and supplier lead time. Orders enter a pending pipeline and arrive at the start of their scheduled future turn.
 
 **Source files:** `js/purchasing/PurchasingScreen.js`, `js/purchasing/PurchasingResultsScreen.js`
 
@@ -14,12 +14,12 @@ The **Purchasing Module** puts the student in the role of **Procurement Manager*
 HomeScreen → PurchasingScreen → PurchasingResultsScreen → HomeScreen
 ```
 
-1. **View System Data** — Material requirement for the turn, EOQ reference, current inventory
+1. **View System Data** — Production's saved material target, EOQ reference, current inventory, pending arrivals
 2. **Select Suppliers** — Choose supplier for boxes and labels (may differ)
 3. **Enter Quantities** — Specify order quantity for each material
 4. **Review Costs** — Auto-calculated cost preview with same-supplier discount
-5. **Submit** — Crisis check (10%), reliability check, inventory updated
-6. **View Results** — Order summary, shortages, financial breakdown
+5. **Submit** — Crisis check (10%), orders enter `pendingOrders`
+6. **Round Summary** — Order summary, target-turn coverage, financial breakdown
 
 ---
 
@@ -27,18 +27,19 @@ HomeScreen → PurchasingScreen → PurchasingResultsScreen → HomeScreen
 
 ### 1. Dynamic Material Requirement
 
-Material need is no longer randomly generated in the Purchasing module. It is deterministic and completely synced with the **Production** and **Sales** modules for true multiplayer gameplay.
+Material need is deterministic and comes from the next production goal saved by the **Production** module.
 
 ```
-Requirement(turn) = gameState.systemRequirement
+Requirement(turn) = gameState.productionMRP.mpsQuantity
+Target turn = gameState.productionMRP.targetTurn
 ```
 
 **Workflow:**
-1. **Sales** forecasts market demand and determines actual demand.
-2. **Production** attempts to fulfill this demand, generating material requirements.
-3. **Purchasing** must fulfill those material requirements by ordering boxes and labels.
+1. **Sales** submits the forecast that becomes active next turn.
+2. **Production** saves the next-turn production goal and MRP.
+3. **Purchasing** orders boxes and labels so they arrive by `productionMRP.targetTurn`.
 
-> **Note:** The `systemRequirement` variable updates when Sales/Production submit their turns. If playing single-player or doing a dry run, it might default to 2000 initially until Sales sets the new demand.
+The old hidden `1.1` purchasing buffer is removed. Purchasing now uses the explicit production target and lead-time coverage preview.
 
 ---
 
@@ -50,7 +51,7 @@ A reference value shown to help the player decide order quantities. Not enforced
 EOQ = √((2 × Demand × Ordering Cost) / Holding Cost)
 
 Where:
-  Demand = material requirement for the turn
+  Demand = Production's saved material requirement
   Ordering Cost = ₺100 (fixed per order)
   Holding Cost = ₺2 per unit per turn
 ```
@@ -139,7 +140,7 @@ Arrival Turn = Current Turn + Supplier.LeadTime
 4. Any order with `Arrival Turn > Current Turn` remains in transit.
 
 **Example:**
-Ordering from Delta Traders (Lead Time: 3) on Turn 1 means the items will arrive on Turn 4 (1 + 3). The player must calculate their needs 3 turns in advance to use this cheaper supplier efficiently.
+Ordering from Delta Traders (Lead Time: 3) on Turn 1 means the items will arrive on Turn 4 (1 + 3). If the saved production target is Turn 2, that order will not help the target and is treated as future pipeline stock.
 
 ---
 
@@ -175,8 +176,9 @@ Players can permanently increase their warehouse capacity and lower their holdin
 After orders are processed, inventory is updated based on effective received quantity and material requirement.
 
 ```
-Ending Inventory = max(0, Starting Inventory + Arriving Orders - Requirement)
-Shortage = max(0, Requirement - (Starting Inventory + Arriving Orders))
+Available by Target = Current Stock + Pending Orders Arriving by Target + New Orders Arriving by Target
+Ending Target Inventory = max(0, Available by Target - Requirement)
+Shortage = max(0, Requirement - Available by Target)
 ```
 
 ## Supplier Data

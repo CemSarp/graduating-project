@@ -2,7 +2,7 @@
 
 ## Overview
 
-The **Logistics Module** puts the student in the role of **Route Planner** solving a simplified Vehicle Routing Problem (VRP). The player selects customers to visit, sets vehicle parameters, and optimizes the delivery route to minimize transportation cost. An efficiency KPI compares the player's route cost against a theoretical optimum.
+The **Logistics Module** puts the student in the role of **Route Planner** solving a simplified Vehicle Routing Problem (VRP). Logistics always serves the **current** turn's active customer demand. Sales and Production plans submitted during the same turn are future-facing and do not change the current logistics map until the next turn starts.
 
 **Source files:** `js/logistics/LogisticsScreen.js`, `js/logistics/TurkeyMap.js`
 
@@ -10,10 +10,10 @@ The **Logistics Module** puts the student in the role of **Route Planner** solvi
 
 ## Module Flow
 
-Unlike other modules, the Logistics module does **not have turns or results submission**. It is a **sandbox** where students explore route planning in real-time.
+Logistics is the current-turn execution module. The map reads `gameState.activeDemands`, which is generated when a forecast becomes active at the start of a turn.
 
 ```
-HomeScreen → LogisticsScreen (interactive sandbox) → HomeScreen
+HomeScreen → LogisticsScreen → Submit Logistics Plan → HomeScreen
 ```
 
 1. **Select Customers** — Click map markers or customer list to toggle selection

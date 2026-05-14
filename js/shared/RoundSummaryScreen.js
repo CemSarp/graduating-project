@@ -26,7 +26,7 @@ function RoundSummaryScreen({ roundResults, gameState, onContinue }) {
 
                 {/* ─── Overview KPIs ─── */}
                 <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6">
-                    <Stat label="Forecast" value={r.sales.forecast.toLocaleString()} color="text-blue-600" />
+                    <Stat label="Active Forecast" value={r.sales.forecast.toLocaleString()} color="text-blue-600" />
                     <Stat label="Actual Demand" value={r.sales.actualDemand.toLocaleString()} color="text-indigo-600" />
                     <Stat label="Realized Sales" value={r.sales.unitsSold.toLocaleString()} color="text-green-600" />
                     <Stat
@@ -69,7 +69,7 @@ function RoundSummaryScreen({ roundResults, gameState, onContinue }) {
                             <span className="text-lg">📊</span> Sales
                         </h3>
                         <div className="grid grid-cols-2 gap-2 mb-3">
-                            <Stat label="Forecast" value={r.sales.forecast} color="text-blue-600" />
+                            <Stat label="Active Forecast" value={r.sales.forecast} color="text-blue-600" />
                             <Stat label="Actual Demand" value={r.sales.actualDemand} color="text-indigo-600" />
                             <Stat label="Units Sold" value={r.sales.unitsSold} color="text-green-600" />
                             <Stat label="Lost Sales" value={r.sales.lostSales} color={r.sales.lostSales > 0 ? 'text-red-600' : 'text-gray-400'} />
@@ -84,6 +84,9 @@ function RoundSummaryScreen({ roundResults, gameState, onContinue }) {
                         </div>
                         {r.sales.forecastMethod && (
                             <p className="text-xs text-gray-400 mt-2">Method: {r.sales.forecastMethod}</p>
+                        )}
+                        {r.sales.nextForecast && (
+                            <p className="text-xs text-green-600 mt-1 font-semibold">Next turn forecast submitted: {r.sales.nextForecast}</p>
                         )}
                     </div>
 
@@ -115,6 +118,11 @@ function RoundSummaryScreen({ roundResults, gameState, onContinue }) {
                             />
                             <Stat label="Production Cost" value={`₺${r.production.totalCost.toLocaleString()}`} color="text-red-600" />
                         </div>
+                        {r.production.nextGoal && (
+                            <p className="text-xs text-purple-600 mt-2 font-semibold">
+                                Next production goal: {r.production.nextGoal.mpsQuantity} units for Turn {r.production.nextGoal.targetTurn}
+                            </p>
+                        )}
                         {r.production.crisis && (
                             <p className="text-xs text-red-500 mt-2">⚡ Crisis: {r.production.crisis.name}</p>
                         )}
@@ -138,9 +146,32 @@ function RoundSummaryScreen({ roundResults, gameState, onContinue }) {
                                 color="text-blue-600"
                                 sub={r.purchasing.orders.labels.quantity > 0 ? r.purchasing.orders.labels.supplierName : null}
                             />
-                            <Stat label="Ending Boxes" value={r.purchasing.endingBoxes} color="text-amber-700" />
-                            <Stat label="Ending Labels" value={r.purchasing.endingLabels} color="text-blue-700" />
+                            <Stat
+                                label="Target Boxes Left"
+                                value={r.purchasing.endingBoxes}
+                                color="text-amber-700"
+                                sub={r.purchasing.targetTurn ? `after T${r.purchasing.targetTurn} goal` : null}
+                            />
+                            <Stat
+                                label="Target Labels Left"
+                                value={r.purchasing.endingLabels}
+                                color="text-blue-700"
+                                sub={r.purchasing.targetTurn ? `after T${r.purchasing.targetTurn} goal` : null}
+                            />
                         </div>
+
+                        {typeof r.purchasing.desiredProduction === 'number' && (
+                            <p className="text-xs text-gray-500 mb-2">
+                                Production target: {r.purchasing.desiredProduction} units
+                                {r.purchasing.boxShortage || r.purchasing.labelShortage ? (
+                                    <span className="text-red-600 font-semibold">
+                                        {' '}• Shortage: {r.purchasing.boxShortage} boxes, {r.purchasing.labelShortage} labels
+                                    </span>
+                                ) : (
+                                    <span className="text-green-600 font-semibold"> • Covered by target turn</span>
+                                )}
+                            </p>
+                        )}
 
                         {/* Arrived */}
                         {r.purchasing.arrivedOrders && r.purchasing.arrivedOrders.length > 0 && (

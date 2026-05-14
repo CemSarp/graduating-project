@@ -102,21 +102,14 @@ const GameConfig = {
         // -------------------------------------------------------------------
         calculatePurchaseAdvice: (demand, holdingCost, materialType, context) => {
             const ctx = context || {};
-            const demandFactor = ctx.demandFactor || 1.0;
             const currentStock = ctx.currentStock || 0;
             const pendingArrivals = ctx.pendingArrivals || 0;
-            const finishedProducts = ctx.finishedProducts || 0;
-
-            const effectiveDemand = Math.round(demand * demandFactor);
-
-            // Calculate how many finished goods will survive this round's sales
-            const leftoverFinishedGoods = Math.max(0, finishedProducts - demand);
-
-            // Raw materials needed for NEXT round's production
-            const nextRoundRawNeed = Math.max(0, effectiveDemand - leftoverFinishedGoods);
+            const plannedRequirement = Math.max(0, Math.round(
+                ctx.rawNeed !== undefined ? ctx.rawNeed : demand
+            ));
 
             // Net demand subtracts raw materials we already have or that are arriving
-            const netDemand = Math.max(0, nextRoundRawNeed - currentStock - pendingArrivals);
+            const netDemand = Math.max(0, plannedRequirement - currentStock - pendingArrivals);
 
             if (netDemand <= 0) {
                 return { supplier: null, Q: 0, netDemand: 0, reason: 'Stock covers demand.' };
@@ -124,7 +117,7 @@ const GameConfig = {
 
             // Variables for EOQ mathematically
             const S = GameConfig.purchasing.orderingCost || 2500;
-            const D = effectiveDemand; // Demand per turn
+            const D = plannedRequirement; // Planned production material need
             const H = holdingCost;
 
             // Global stockout penalty
@@ -140,9 +133,8 @@ const GameConfig = {
                     const turnsMissed = supplier.leadTime - 1;
                     const requiredBeforeArrival = turnsMissed * D;
 
-                    // The factory can keep producing if we have raw materials, 
-                    // AND any leftover finished goods can satisfy demand while production is halted.
-                    const survivalBuffer = currentStock + leftoverFinishedGoods;
+                    // The factory can keep producing if current or already-pending raw materials cover the gap.
+                    const survivalBuffer = currentStock + pendingArrivals;
                     stockoutUnits = Math.max(0, requiredBeforeArrival - survivalBuffer);
                 }
 
@@ -423,6 +415,28 @@ const GameConfig = {
 // editing a config value automatically reflects in the starting state.
 // =============================================================================
 
+function createNeutralStrategicChoices() {
+    return { overall_strategy: 'none' };
+}
+
+function createEmptyProductionGoal(targetTurn) {
+    return {
+        targetTurn,
+        mpsQuantity: 0,
+        boxesNeeded: 0,
+        labelsNeeded: 0
+    };
+}
+
+function createProductionGoal(targetTurn, mpsQuantity, boxesNeeded, labelsNeeded) {
+    return {
+        targetTurn,
+        mpsQuantity: Math.max(0, Math.round(mpsQuantity || 0)),
+        boxesNeeded: Math.max(0, Math.round(boxesNeeded || 0)),
+        labelsNeeded: Math.max(0, Math.round(labelsNeeded || 0))
+    };
+}
+
 // Helper to dynamically generate random demands summing to target
 function generateActiveDemands(targetDemand, minLocations = 12, maxLocations = 17) {
     const customers = GameConfig.logistics.customers;
@@ -454,6 +468,9 @@ function generateActiveDemands(targetDemand, minLocations = 12, maxLocations = 1
 }
 
 function createInitialGameState() {
+    const initialForecast = 2000;
+    const neutralStrategy = createNeutralStrategicChoices();
+
     return {
         currentTurn: 1,
         capacity: GameConfig.core.baseCapacity,
@@ -462,11 +479,18 @@ function createInitialGameState() {
         inventory: {
             boxes: 2000,
             labels: 2000,
-            finishedProducts: 1000
+            finishedProducts: 2500
         },
 
-        systemRequirement: 2000,    // Simulated demand target for the turn
-        activeDemands: generateActiveDemands(2000, 12, 17),  // Dynamic demands for this round
+        currentDemandForecast: initialForecast,
+        nextDemandForecast: null,
+        currentForecastMethod: 'sample_forecast',
+        nextForecastMethod: null,
+        currentStrategicChoices: neutralStrategy,
+        nextStrategicChoices: neutralStrategy,
+
+        systemRequirement: initialForecast,    // Current demand target for backwards-compatible screens
+        activeDemands: generateActiveDemands(initialForecast, 12, 17),  // Dynamic demands for this round
 
         // Track which roles have submitted their decisions this turn
         completedModules: {
@@ -490,12 +514,12 @@ function createInitialGameState() {
                 demand: Math.round(record.demand * (1 + (Math.random() * 0.2 - 0.1)))
             })),
             forecastHistory: [],
-            currentForecast: null,
+            currentForecast: initialForecast,
+            pendingForecast: null,
             actualDemand: null,
             forecastAccuracy: null,
-            strategicDecisions: {
-                overall_strategy: 'none'
-            },
+            strategicDecisions: neutralStrategy,
+            pendingStrategicDecisions: neutralStrategy,
             revenue: 0,
             totalRevenue: 0
         },
@@ -506,6 +530,8 @@ function createInitialGameState() {
             totalCost: 0,
             pendingOrders: [],
             warehouseCapacity: 4000,
+            holdingCostBox: GameConfig.purchasing.holdingCostBox,
+            holdingCostLabel: GameConfig.purchasing.holdingCostLabel,
             upgradeCount: 0,
             activeConstruction: null,   // { type: 'normal'|'large', arrivalTurn: number }
             totalHoldingCost: 0
@@ -532,12 +558,14 @@ function createInitialGameState() {
 
         crisisLog: [],                  // Chronological crisis log across all roles
 
-        // MRP output from Production for Purchasing to read
-        productionMRP: {
-            boxesNeeded: 0,
-            labelsNeeded: 0,
-            mpsQuantity: 0
+        production: {
+            currentGoal: createEmptyProductionGoal(1),
+            nextGoal: null,
+            lastExecutedGoal: null
         },
+
+        // MRP output from Production for Purchasing to read
+        productionMRP: createEmptyProductionGoal(2),
 
         // Investment voting system
         investment: {

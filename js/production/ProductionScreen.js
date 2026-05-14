@@ -3,14 +3,27 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
     const [mpsQuantity, setMpsQuantity] = useState('');
     const [capacityInvestment, setCapacityInvestment] = useState(0);
 
-    // System-provided production requirement (changes each turn - simulating Sales/Demand role)
-    const systemRequirement = gameState.systemRequirement;
+    // Current demand is resolved this turn; the player's MPS input plans next turn.
+    const systemRequirement = gameState.currentDemandForecast || gameState.systemRequirement;
+    const nextDemandForecast = gameState.nextDemandForecast;
+    const currentWeek = gameState.currentTurn + 5;
+    const nextWeek = currentWeek + 1;
+    const currentGoal = (gameState.production && gameState.production.currentGoal)
+        ? gameState.production.currentGoal
+        : createEmptyProductionGoal(gameState.currentTurn);
+    const currentGoalQuantity = currentGoal.mpsQuantity || 0;
 
     // Current inventory — read material stock from centralized inventory
     const boxes = gameState.inventory.boxes;
     const labels = gameState.inventory.labels;
     const finishedProducts = gameState.inventory.finishedProducts;
     const currentCapacity = gameState.capacity;
+    const investmentEffects = getActiveInvestmentEffects(gameState);
+    const investmentCapacityBonus = (investmentEffects && investmentEffects.capacityBonus) || 0;
+    const currentExecutionCapacity = currentCapacity + investmentCapacityBonus;
+    const currentExecutionMPS = Math.min(currentGoalQuantity, boxes, labels, currentExecutionCapacity);
+    const projectedBoxesAfterExecution = Math.max(0, boxes - currentExecutionMPS);
+    const projectedLabelsAfterExecution = Math.max(0, labels - currentExecutionMPS);
 
     // Net requirement (Suggested MPS)
     const netRequirement = Math.max(0, systemRequirement - finishedProducts);
@@ -19,8 +32,8 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
     const calculateMRP = (mpsQty) => {
         const qty = parseInt(mpsQty) || 0;
         return {
-            boxesNeeded: Math.max(0, qty - boxes),
-            labelsNeeded: Math.max(0, qty - labels)
+            boxesNeeded: Math.max(0, qty - projectedBoxesAfterExecution),
+            labelsNeeded: Math.max(0, qty - projectedLabelsAfterExecution)
         };
     };
 
@@ -36,15 +49,16 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
 
     const selectedOption = capacityOptions[capacityInvestment];
     const newCapacity = currentCapacity + selectedOption.increase;
+    const futureCapacity = newCapacity + investmentCapacityBonus;
 
     // Material availability cap
-    const materialCap = Math.min(boxes, labels);
+    const materialCap = Math.min(boxes, labels, currentExecutionCapacity);
 
     // Validation
     const mpsValue = parseInt(mpsQuantity) || 0;
-    const isValid = mpsValue > 0 && mpsValue <= newCapacity;
-    const showWarning = mpsValue > currentCapacity && mpsValue <= newCapacity;
-    const showMaterialWarning = mpsValue > materialCap && materialCap > 0;
+    const isValid = mpsValue > 0 && mpsValue <= futureCapacity;
+    const showWarning = mpsValue > currentCapacity && mpsValue <= futureCapacity;
+    const showProcurementNeed = mrp.boxesNeeded > 0 || mrp.labelsNeeded > 0;
 
     const handleSubmit = () => {
         if (isValid) {
@@ -71,18 +85,24 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
 
                     {/* Current Capacity */}
                     <div className="bg-white rounded-xl card-shadow p-6">
-                        <h3 className="text-lg font-bold text-gray-800 mb-4">⚡ Current Production Capacity</h3>
+                        <h3 className="text-lg font-bold text-gray-800 mb-4">⚡ Production Executing This Week</h3>
+                        <div className="mb-4 p-3 bg-purple-50 border border-purple-200 rounded-lg">
+                            <p className="text-xs text-purple-700 font-semibold mb-1">Automatic execution</p>
+                            <p className="text-sm text-purple-800">
+                                The saved goal from last week is executed when you submit this screen. This input area is only for the next week's goal.
+                            </p>
+                        </div>
                         <div className="mb-4">
                             <div className="flex justify-between mb-2">
-                                <span className="text-gray-600">Available Capacity:</span>
-                                <span className="font-bold text-gray-800">{currentCapacity} units</span>
+                                <span className="text-gray-600">Current Execution Capacity:</span>
+                                <span className="font-bold text-gray-800">{currentExecutionCapacity} units</span>
                             </div>
                             <div className="w-full bg-gray-200 rounded-full h-4">
                                 <div
                                     className="bg-gradient-to-r from-green-400 to-green-600 h-4 rounded-full flex items-center justify-center text-xs text-white font-bold"
                                     style={{ width: '100%' }}
                                 >
-                                    {currentCapacity}
+                                    {currentExecutionCapacity}
                                 </div>
                             </div>
                         </div>
@@ -91,15 +111,15 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
                             <div className="mt-4 p-3 bg-gray-50 rounded-lg">
                                 <p className="text-sm text-gray-600 mb-2">Planned Usage:</p>
                                 <div className="flex justify-between items-center">
-                                    <span className="font-bold text-lg">{mpsValue} / {currentCapacity}</span>
-                                    <span className={`font-bold ${mpsValue <= currentCapacity ? 'text-green-600' : 'text-red-600'}`}>
-                                        {((mpsValue / currentCapacity) * 100).toFixed(1)}%
+                                    <span className="font-bold text-lg">{mpsValue} / {futureCapacity}</span>
+                                    <span className={`font-bold ${mpsValue <= futureCapacity ? 'text-green-600' : 'text-red-600'}`}>
+                                        {((mpsValue / futureCapacity) * 100).toFixed(1)}%
                                     </span>
                                 </div>
                                 <div className="w-full bg-gray-300 rounded-full h-3 mt-2">
                                     <div
-                                        className={`h-3 rounded-full ${mpsValue <= currentCapacity ? 'bg-green-500' : 'bg-red-500'}`}
-                                        style={{ width: `${Math.min((mpsValue / currentCapacity) * 100, 100)}%` }}
+                                        className={`h-3 rounded-full ${mpsValue <= futureCapacity ? 'bg-green-500' : 'bg-red-500'}`}
+                                        style={{ width: `${Math.min((mpsValue / futureCapacity) * 100, 100)}%` }}
                                     ></div>
                                 </div>
                             </div>
@@ -118,6 +138,11 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                 <span className="text-gray-700">🏷️ Labels:</span>
                                 <span className="font-bold text-blue-700">{labels} units</span>
                             </div>
+                            {currentExecutionMPS > 0 && (
+                                <div className="p-3 bg-gray-50 rounded-lg border border-gray-200 text-xs text-gray-600">
+                                    After executing the saved Turn {currentGoal.targetTurn} goal, projected stock is {projectedBoxesAfterExecution} boxes and {projectedLabelsAfterExecution} labels.
+                                </div>
+                            )}
                         </div>
                     </div>
 
@@ -146,10 +171,13 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
                     {/* MPS Input */}
                     <div className="bg-white rounded-xl card-shadow p-6">
                         <h3 className="text-lg font-bold text-gray-800 mb-4">📊 MPS (Master Production Schedule)</h3>
+                        <div className="mb-4 p-3 bg-indigo-50 border border-indigo-200 rounded-lg text-sm text-indigo-800">
+                            Set the production goal for Week {nextWeek}. It will not create sellable inventory this week. When Week {nextWeek} is resolved, the game will automatically produce up to this goal using the raw materials and capacity available then.
+                        </div>
 
                         <div className="mb-6">
                             <label className="block text-gray-700 font-medium mb-2">
-                                Production Quantity (MPS)
+                                Production Goal for Week {nextWeek}
                             </label>
                             <input
                                 type="number"
@@ -158,10 +186,10 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                 className="w-full border-2 border-gray-300 rounded-lg px-4 py-3 text-lg focus:border-purple-500 focus:outline-none"
                                 placeholder="Enter production quantity"
                                 min="0"
-                                max={newCapacity}
+                                max={futureCapacity}
                             />
                             <p className="text-xs text-gray-500 mt-1">
-                                Maximum: {newCapacity} units
+                                Maximum next-week capacity: {futureCapacity} units
                             </p>
                         </div>
 
@@ -177,15 +205,23 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
                             </div>
                         )}
 
-                        {showMaterialWarning && (
+                        {showProcurementNeed && (
                             <div className="p-4 rounded-lg bg-orange-50 border-2 border-orange-200 mt-2">
                                 <p className="text-orange-700 font-medium">
-                                    📦 Material limit: only {materialCap} boxes/labels available.
-                                    Production will be capped at {materialCap} units.
+                                    📦 Purchasing target for Turn {gameState.currentTurn + 1}: {mrp.boxesNeeded} boxes and {mrp.labelsNeeded} labels.
                                 </p>
                             </div>
                         )}
                     </div>
+
+                    <RoleInfoPanel role="Production" title="How Production Works">
+                        <p>
+                            Production is a one-week lag. The current saved goal is executed automatically now using available boxes, labels, and capacity.
+                        </p>
+                        <p className="mt-2">
+                            The number you enter is saved as the Week {nextWeek} goal. Purchasing sees that exact goal and buys materials for it. New output from this input cannot be used by Logistics this week.
+                        </p>
+                    </RoleInfoPanel>
 
                     {/* Capacity Investment */}
                     <div className="bg-white rounded-xl card-shadow p-6">
@@ -232,103 +268,36 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
 
                 {/* Right Column - MRP Calculations, Forecast */}
                 <div className="space-y-6">
-                    {/* Sales Forecast */}
-
-                    {/* Sales Forecast */}
+                    {/* Demand and saved production timing */}
                     <div className="bg-white rounded-lg card-shadow p-4">
-                        <h3 className="text-sm font-semibold text-gray-800 mb-2">📋 Required Products</h3>
+                        <h3 className="text-sm font-semibold text-gray-800 mb-2">📋 Planning Targets</h3>
 
                         <div className="bg-blue-50 border border-blue-200 rounded-md p-3">
                             <p className="text-xs text-gray-600 mb-1">
-                                Sales Forecast (Turn {gameState.currentTurn}):
+                                Current Demand Forecast (Turn {gameState.currentTurn}):
                             </p>
                             <p className="text-2xl font-bold text-blue-600">{systemRequirement}</p>
                             <p className="text-xs text-gray-500">units</p>
                         </div>
-                        <p className="text-xs text-gray-500 mt-2 italic leading-tight">
-                            Demand forecast from Sales team. This changes each turn based on market conditions.
-                        </p>
-                    </div>
-
-                    {/* MRP Calculation */}
-                    {/* 
-                    <div className="bg-white rounded-xl card-shadow p-6">
-                        <div className="flex justify-between items-center mb-4">
-                            <h3 className="text-lg font-bold text-gray-800">🧮 MRP Calculation</h3>
+                        <div className="bg-purple-50 border border-purple-200 rounded-md p-3 mt-3">
+                            <p className="text-xs text-gray-600 mb-1">
+                                Saved Goal Executing Now (Turn {currentGoal.targetTurn}):
+                            </p>
+                            <p className="text-2xl font-bold text-purple-600">{currentGoalQuantity}</p>
+                            <p className="text-xs text-gray-500">units</p>
                         </div>
-
-                        {mpsValue > 0 ? (
-                            <div className="space-y-4">
-                                <div className="space-y-3">
-                                    <div className="p-4 bg-amber-50 rounded-lg border-2 border-amber-200">
-                                        <p className="text-sm text-gray-600 mb-1">Box Needed:</p>
-                                        <p className="text-2xl font-bold text-amber-700">
-                                            {mrp.boxesNeeded} units
-                                        </p>
-                                        <p className="text-xs text-gray-500 mt-1">
-                                            ({mpsValue} required - {boxes} available)
-                                        </p>
-                                    </div>
-
-                                    <div className="p-4 bg-blue-50 rounded-lg border-2 border-blue-200">
-                                        <p className="text-sm text-gray-600 mb-1">Labels Needed:</p>
-                                        <p className="text-2xl font-bold text-blue-700">
-                                            {mrp.labelsNeeded} units
-                                        </p>
-                                        <p className="text-xs text-gray-500 mt-1">
-                                            ({mpsValue} required - {labels} available)
-                                        </p>
-                                    </div>
-                                </div>
-                            </div>
-                        ) : (
-                            <div className="text-center py-8">
-                                <p className="text-gray-400 text-sm">
-                                    Enter MPS quantity to see MRP calculation
+                        {nextDemandForecast && (
+                            <div className="bg-green-50 border border-green-200 rounded-md p-3 mt-3">
+                                <p className="text-xs text-gray-600 mb-1">
+                                    Sales Pending Forecast (Turn {gameState.currentTurn + 1}):
                                 </p>
+                                <p className="text-2xl font-bold text-green-600">{nextDemandForecast}</p>
+                                <p className="text-xs text-gray-500">units</p>
                             </div>
                         )}
-                    </div>
-                    */}
-
-                    {/* Historical Performance */}
-                    <div className="bg-white rounded-xl card-shadow p-6">
-                        <h3 className="text-lg font-bold text-gray-800 mb-4">📈 Historical Performance</h3>
-
-                        {gameState.history.length > 1 ? (
-                            <div className="space-y-3">
-                                {gameState.history.slice(-3).reverse().map((record, index) => (
-                                    <div key={index} className="p-3 bg-gray-50 rounded-lg">
-                                        <div className="flex justify-between items-center mb-2">
-                                            <span className="text-sm font-medium text-gray-600">
-                                                Turn {record.turn}
-                                            </span>
-                                            <span className={`text-sm font-bold ${record.efficiency >= 0.8 ? 'text-green-600' :
-                                                record.efficiency >= 0.6 ? 'text-yellow-600' : 'text-red-600'
-                                                }`}>
-                                                {(record.efficiency * 100).toFixed(1)}%
-                                            </span>
-                                        </div>
-                                        <div className="grid grid-cols-2 gap-2 text-xs">
-                                            <div>
-                                                <p className="text-gray-500">Production:</p>
-                                                <p className="font-medium">{record.actualProduction}</p>
-                                            </div>
-                                            <div>
-                                                <p className="text-gray-500">Scrap:</p>
-                                                <p className="font-medium">{record.scrap}</p>
-                                            </div>
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        ) : (
-                            <div className="text-center py-8">
-                                <p className="text-gray-400 text-sm">
-                                    No performance history yet
-                                </p>
-                            </div>
-                        )}
+                        <p className="text-xs text-gray-500 mt-2 italic leading-tight">
+                            Your input saves the next production goal; Purchasing will buy against that saved goal.
+                        </p>
                     </div>
 
                     {/* Production Cost Preview */}
@@ -337,12 +306,12 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
                         <h3 className="text-lg font-bold text-gray-800 mb-4">💰 Production Cost Preview</h3>
                         <div className="space-y-2 text-sm">
                             <div className="flex justify-between p-2 bg-gray-50 rounded">
-                                <span className="text-gray-600">Production Cost ({Math.min(mpsValue, materialCap)} × ₺{GAME_CONFIG.conversionCost}):</span>
-                                <span className="font-bold">₺{(Math.min(mpsValue, materialCap) * GAME_CONFIG.conversionCost).toLocaleString()}</span>
+                                <span className="text-gray-600">Current Execution Cost ({currentExecutionMPS} × ₺{GAME_CONFIG.conversionCost}):</span>
+                                <span className="font-bold">₺{(currentExecutionMPS * GAME_CONFIG.conversionCost).toLocaleString()}</span>
                             </div>
                             <div className="flex justify-between p-2 bg-gray-50 rounded">
                                 <span className="text-gray-600">Scrap Loading ({(GAME_CONFIG.scrapAmount * 100).toFixed(0)}% normal rate):</span>
-                                <span className="font-bold text-orange-600">~₺{Math.round(Math.min(mpsValue, materialCap) * GAME_CONFIG.conversionCost * GAME_CONFIG.scrapAmount).toLocaleString()}</span>
+                                <span className="font-bold text-orange-600">~₺{Math.round(currentExecutionMPS * GAME_CONFIG.conversionCost * GAME_CONFIG.scrapAmount).toLocaleString()}</span>
                             </div>
                             {finishedProducts > 0 && (
                                 <div className="flex justify-between p-2 bg-red-50 rounded">
@@ -360,7 +329,7 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                 <span className="font-bold text-gray-800">Estimated Total:</span>
                                 <span className="font-bold text-purple-600">
                                     ₺{(
-                                        Math.min(mpsValue, materialCap) * GAME_CONFIG.conversionCost +
+                                        currentExecutionMPS * GAME_CONFIG.conversionCost +
                                         finishedProducts * PRODUCTION_CONFIG.holdingCostFinishedProduct +
                                         selectedOption.cost
                                     ).toLocaleString()}

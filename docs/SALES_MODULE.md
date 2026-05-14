@@ -2,7 +2,7 @@
 
 ## Overview
 
-The **Sales Module** puts the student in the role of **Demand Forecaster**. Each turn, the player analyzes historical demand data, selects a forecasting method, enters a demand prediction, and makes strategic business decisions. After submission, actual demand is revealed and the player's forecast accuracy is measured.
+The **Sales Module** puts the student in the role of **Demand Forecaster**. Each turn, the player analyzes historical demand data, selects a forecasting method, enters a demand prediction, and makes strategic business decisions for the **next** turn. The current turn is resolved using the forecast and strategy that were already locked in before the turn began.
 
 **Source files:** `js/sales/SalesScreen.js`, `js/sales/SalesResultsScreen.js`, `js/shared/helpers.js`
 
@@ -16,10 +16,10 @@ HomeScreen → SalesScreen → SalesResultsScreen → HomeScreen
 
 1. **View Data** — Historical demand (last 3 turns), market info, demand trend chart
 2. **Choose Forecast Method** — Moving Average or Exponential Smoothing
-3. **Enter Forecast** — Input demand prediction for the current turn
-4. **Make Strategic Decisions** — Marketing, pricing, logistics incentive, quality investment
-5. **Submit** — Actual demand is generated, accuracy and revenue are calculated
-6. **View Results** — Forecast vs actual comparison, accuracy KPI, revenue breakdown
+3. **Enter Forecast** — Input demand prediction for Turn T+1
+4. **Make Strategic Decisions** — Select the strategy that becomes active on Turn T+1
+5. **Submit** — Save `nextDemandForecast` and `nextStrategicChoices`
+6. **Round Summary** — Accuracy is measured against the active current-turn forecast
 
 ---
 
@@ -30,7 +30,7 @@ HomeScreen → SalesScreen → SalesResultsScreen → HomeScreen
 Takes the average of the last 3 periods of actual demand.
 
 ```
-F_t = (D_(t-1) + D_(t-2) + D_(t-3)) / 3
+F_(t+1) = average of the latest demand history
 ```
 
 **Code:**
@@ -86,7 +86,7 @@ Step 3: F₃ = 0.3 × 1800 + 0.7 × 1545 = 540 + 1081.5 = 1622
 
 ### 3. Actual Demand Generation
 
-After the player submits a forecast, actual demand is generated with ±15% randomness around the forecast value.
+At round resolution, actual demand is generated from the market trend and the **current** active strategy. The forecast submitted this turn is not scored until it becomes active on the next turn.
 
 ```
 D_actual = F × (1 + Random × VariabilityRange)
@@ -221,10 +221,14 @@ SALES_CONFIG = {
 |-------|-------------|
 | `demandHistory` | Array of past demand values (last 3 turns used) |
 | `forecastHistory` | Array of all forecasts with accuracy and revenue |
-| `currentForecast` | Player's most recent forecast |
+| `currentForecast` | Active forecast for the current turn |
+| `pendingForecast` | Forecast submitted for the next turn |
+| `currentDemandForecast` | Top-level current demand target used by Production/Logistics |
+| `nextDemandForecast` | Top-level next-turn forecast waiting for round advance |
 | `actualDemand` | Generated actual demand for the turn |
 | `forecastAccuracy` | KPI: 0–1 accuracy value |
-| `strategicDecisions` | Map of category → selected option |
+| `strategicDecisions` | Active strategy for the current turn |
+| `pendingStrategicDecisions` | Strategy submitted for the next turn |
 | `revenue` | Revenue for the current turn |
 | `totalRevenue` | Cumulative revenue across all turns |
 

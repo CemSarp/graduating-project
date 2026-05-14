@@ -118,6 +118,21 @@ function getLogisticsBonus(strategicChoices) {
     return (option && option.logisticsImpact) || 0;
 }
 
+function getCurrentStrategicChoices(gameState) {
+    return (
+        gameState.currentStrategicChoices ||
+        (gameState.salesData && gameState.salesData.strategicDecisions) ||
+        createNeutralStrategicChoices()
+    );
+}
+
+function getNextStrategicChoices(gameState) {
+    return (
+        gameState.nextStrategicChoices ||
+        getCurrentStrategicChoices(gameState)
+    );
+}
+
 // Get active investment effects for the current turn
 function getActiveInvestmentEffects(gameState) {
     const inv = gameState.investment && gameState.investment.activeInvestment;
@@ -129,4 +144,42 @@ function getActiveInvestmentEffects(gameState) {
 // Check if it's time for an investment vote (every 4 turns: after 4, 8, 12, 16)
 function isInvestmentVoteTurn(currentTurn) {
     return currentTurn > 0 && currentTurn % 4 === 0 && currentTurn < 20;
+}
+
+function rollPlanningTargetsForward(state) {
+    const nextTurn = state.currentTurn + 1;
+    const currentStrategy = state.nextStrategicChoices || getCurrentStrategicChoices(state);
+    const currentForecast = state.nextDemandForecast || state.currentDemandForecast || state.systemRequirement || 2000;
+    const currentForecastMethod = state.nextForecastMethod || state.currentForecastMethod || 'manual';
+    const currentProductionGoal = state.production && state.production.nextGoal
+        ? state.production.nextGoal
+        : createEmptyProductionGoal(nextTurn);
+
+    return {
+        ...state,
+        currentTurn: nextTurn,
+        currentDemandForecast: currentForecast,
+        nextDemandForecast: null,
+        currentForecastMethod,
+        nextForecastMethod: null,
+        currentStrategicChoices: currentStrategy,
+        nextStrategicChoices: currentStrategy,
+        systemRequirement: currentForecast,
+        activeDemands: typeof generateActiveDemands === 'function'
+            ? generateActiveDemands(currentForecast, 12, 17)
+            : state.activeDemands,
+        salesData: {
+            ...state.salesData,
+            currentForecast,
+            pendingForecast: null,
+            strategicDecisions: currentStrategy,
+            pendingStrategicDecisions: currentStrategy
+        },
+        production: {
+            ...(state.production || {}),
+            currentGoal: currentProductionGoal,
+            nextGoal: null
+        },
+        productionMRP: createEmptyProductionGoal(nextTurn + 1)
+    };
 }

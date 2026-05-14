@@ -224,8 +224,14 @@ function DemandPanel({ gameState }) {
             )}
             <div className="p-2 bg-blue-50 rounded">
                 <p className="text-[10px] text-gray-500">Current Demand Target</p>
-                <p className="text-lg font-bold text-blue-600">{gameState.systemRequirement}</p>
+                <p className="text-lg font-bold text-blue-600">{gameState.currentDemandForecast || gameState.systemRequirement}</p>
             </div>
+            {gameState.nextDemandForecast && (
+                <div className="p-2 bg-green-50 rounded">
+                    <p className="text-[10px] text-gray-500">Next Forecast</p>
+                    <p className="text-lg font-bold text-green-600">{gameState.nextDemandForecast}</p>
+                </div>
+            )}
         </div>
     );
 }
@@ -261,6 +267,14 @@ function ProductionPanel({ gameState }) {
                     <p className="text-sm font-bold text-red-600">{totalScrap}</p>
                 </div>
             </div>
+            {gameState.productionMRP && (
+                <div className="p-2 bg-purple-50 rounded">
+                    <p className="text-[10px] text-gray-500">Next Production Goal</p>
+                    <p className="text-sm font-bold text-purple-600">
+                        {gameState.productionMRP.mpsQuantity} units for T{gameState.productionMRP.targetTurn}
+                    </p>
+                </div>
+            )}
             {/* Mini efficiency bars */}
             {history.length > 0 && (
                 <div className="space-y-1">

@@ -2,7 +2,7 @@
 
 ## Overview
 
-The **Production Module** puts the student in the role of **Production Planner**. Each turn, the player sets a Master Production Schedule (MPS), optionally invests in capacity, and reviews Material Requirements Planning (MRP). After submission, production runs with a chance of crisis events, and efficiency KPI is calculated.
+The **Production Module** puts the student in the role of **Production Planner**. Each turn, the module executes the production goal that was saved previously, then the player sets a new Master Production Schedule (MPS) for the next turn. That next-turn MPS becomes the explicit MRP target Purchasing sees.
 
 **Source files:** `js/production/ProductionScreen.js`, `js/production/ResultsScreen.js`, `js/production/FinalSummary.js`
 
@@ -14,12 +14,12 @@ The **Production Module** puts the student in the role of **Production Planner**
 HomeScreen → ProductionScreen → ResultsScreen → HomeScreen (repeat 6 turns) → FinalSummary
 ```
 
-1. **View System Data** — System requirement, current capacity, inventory levels
-2. **Set MPS** — Enter planned production quantity (capped by capacity + investment)
+1. **View System Data** — Current demand, saved goal executing now, capacity, and inventory levels
+2. **Execute Saved Goal** — The current `production.currentGoal` runs using available materials/capacity
 3. **Choose Capacity Investment** — None, Small, Medium, or Large
-4. **Review MRP** — Auto-calculated material needs based on MPS and inventory
-5. **Submit** — Production runs, crisis may occur (20% chance)
-6. **View Results** — Actual output, scrap, efficiency KPI, cost breakdown, trend chart
+4. **Set Next MPS** — Enter the production goal for Turn T+1
+5. **Review MRP** — Auto-calculated material needs after current execution
+6. **Submit** — Save `production.nextGoal` and `productionMRP` for Purchasing
 
 ---
 
@@ -27,11 +27,11 @@ HomeScreen → ProductionScreen → ResultsScreen → HomeScreen (repeat 6 turns
 
 ### 1. Material Requirements Planning (MRP)
 
-Calculates how many raw materials are needed based on planned production and current stock.
+Calculates how many raw materials are needed for the **next** planned production goal after the current saved goal consumes materials.
 
 ```
-Net Box Requirement  = MPS × 1 - Current Box Stock
-Net Label Requirement = MPS × 1 - Current Label Stock
+Net Box Requirement  = Next MPS × 1 - Projected Box Stock After Current Execution
+Net Label Requirement = Next MPS × 1 - Projected Label Stock After Current Execution
 
 Net Requirement = max(0, Gross Requirement - Available Stock)
 ```
@@ -63,7 +63,7 @@ Net Labels = max(0, 900 - 500) = 400 labels needed
 
 ### 2. Production Execution
 
-After the player submits, actual production is calculated with potential scrap.
+On submit, the current saved goal is executed with potential scrap. The MPS typed by the player is not produced immediately; it is saved for the next turn.
 
 ```
 Normal case:
