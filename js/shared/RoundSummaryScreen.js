@@ -19,7 +19,7 @@ function RoundSummaryScreen({ roundResults, gameState, onContinue }) {
                 {/* ─── Header ─── */}
                 <div className="bg-white rounded-2xl card-shadow p-6 mb-6 text-center">
                     <h1 className="text-3xl font-bold text-gray-800">
-                        Turn {r.turn} — Round Summary
+                        Round {r.turn} — Round Summary
                     </h1>
                     <p className="text-gray-500 mt-1">All decisions resolved • Financial closing complete</p>
                 </div>
@@ -86,7 +86,7 @@ function RoundSummaryScreen({ roundResults, gameState, onContinue }) {
                             <p className="text-xs text-gray-400 mt-2">Method: {r.sales.forecastMethod}</p>
                         )}
                         {r.sales.nextForecast && (
-                            <p className="text-xs text-green-600 mt-1 font-semibold">Next turn forecast submitted: {r.sales.nextForecast}</p>
+                            <p className="text-xs text-green-600 mt-1 font-semibold">Next round forecast submitted: {r.sales.nextForecast}</p>
                         )}
                     </div>
 
@@ -120,7 +120,7 @@ function RoundSummaryScreen({ roundResults, gameState, onContinue }) {
                         </div>
                         {r.production.nextGoal && (
                             <p className="text-xs text-purple-600 mt-2 font-semibold">
-                                Next production goal: {r.production.nextGoal.mpsQuantity} units for Turn {r.production.nextGoal.targetTurn}
+                                Next production goal: {r.production.nextGoal.mpsQuantity} units for Round {r.production.nextGoal.targetTurn}
                             </p>
                         )}
                         {r.production.crisis && (
@@ -150,13 +150,13 @@ function RoundSummaryScreen({ roundResults, gameState, onContinue }) {
                                 label="Target Boxes Left"
                                 value={r.purchasing.endingBoxes}
                                 color="text-amber-700"
-                                sub={r.purchasing.targetTurn ? `after T${r.purchasing.targetTurn} goal` : null}
+                                sub={r.purchasing.targetTurn ? `after Round ${r.purchasing.targetTurn} goal` : null}
                             />
                             <Stat
                                 label="Target Labels Left"
                                 value={r.purchasing.endingLabels}
                                 color="text-blue-700"
-                                sub={r.purchasing.targetTurn ? `after T${r.purchasing.targetTurn} goal` : null}
+                                sub={r.purchasing.targetTurn ? `after Round ${r.purchasing.targetTurn} goal` : null}
                             />
                         </div>
 
@@ -168,7 +168,7 @@ function RoundSummaryScreen({ roundResults, gameState, onContinue }) {
                                         {' '}• Shortage: {r.purchasing.boxShortage} boxes, {r.purchasing.labelShortage} labels
                                     </span>
                                 ) : (
-                                    <span className="text-green-600 font-semibold"> • Covered by target turn</span>
+                                    <span className="text-green-600 font-semibold"> • Covered by target round</span>
                                 )}
                             </p>
                         )}
@@ -176,7 +176,7 @@ function RoundSummaryScreen({ roundResults, gameState, onContinue }) {
                         {/* Arrived */}
                         {r.purchasing.arrivedOrders && r.purchasing.arrivedOrders.length > 0 && (
                             <div className="mb-2">
-                                <p className="text-xs font-bold text-green-700 mb-1">✅ Arrived This Turn</p>
+                                <p className="text-xs font-bold text-green-700 mb-1">✅ Arrived This Round</p>
                                 {r.purchasing.arrivedOrders.map((o, i) => (
                                     <p key={i} className="text-xs text-green-600">
                                         {o.supplierName}: {o.boxes > 0 && `📦${o.boxes}`} {o.labels > 0 && `🏷️${o.labels}`}
@@ -191,7 +191,7 @@ function RoundSummaryScreen({ roundResults, gameState, onContinue }) {
                                 <p className="text-xs font-bold text-orange-700 mb-1">📦 In Transit</p>
                                 {r.purchasing.pendingOrders.map((o, i) => (
                                     <p key={i} className="text-xs text-orange-600">
-                                        {o.supplierName}: arrives T{o.arrivalTurn}
+                                        {o.supplierName}: arrives R{o.arrivalTurn}
                                         {o.boxes > 0 && ` 📦${o.boxes}`}
                                         {o.labels > 0 && ` 🏷️${o.labels}`}
                                     </p>
@@ -268,7 +268,7 @@ function RoundSummaryScreen({ roundResults, gameState, onContinue }) {
                         onClick={onContinue}
                         className="gradient-bg text-white font-bold text-xl px-12 py-4 rounded-full hover:shadow-2xl transform hover:scale-105 transition-all duration-300"
                     >
-                        {isLastTurn ? '📋 View Final Report' : `⏳ Continue to Turn ${r.turn + 1}`}
+                        {isLastTurn ? '📋 View Final Report' : `⏳ Continue to Round ${r.turn + 1}`}
                     </button>
                 </div>
             </div>

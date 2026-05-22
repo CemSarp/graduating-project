@@ -38,7 +38,7 @@ const MultiplayerSync = {
         this.listeners.push({ ref: this.roomRef, event: 'value', listener });
     },
 
-    // Submit a role's decision for the current turn
+    // Submit a role's decision for the current round
     submitDecision(turn, roleDecision) {
         if (!this.roomRef) return Promise.reject('Not connected');
         return this.roomRef.child(`submissions/turn${turn}/${this.role}`).set({
@@ -75,7 +75,7 @@ const MultiplayerSync = {
         return this.roomRef.child('gameState').set(newState);
     },
 
-    // Advance to next turn (host only)
+    // Advance to next round (host only)
     advanceTurn(newTurn) {
         if (!this.roomRef) return Promise.reject('Not connected');
         return Promise.all([

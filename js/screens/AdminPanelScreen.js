@@ -89,7 +89,7 @@ function AdminPanelScreen({ classCode, onBack }) {
                                     let statusEl;
                                     if (team.status === 'waiting_for_instructor') statusEl = <span className="text-amber-400 bg-amber-400/10 px-2 py-1 rounded text-xs">Waiting</span>;
                                     else if (isCompleted) statusEl = <span className="text-purple-400 bg-purple-400/10 px-2 py-1 rounded text-xs font-bold">Finished</span>;
-                                    else statusEl = <span className="text-green-400 bg-green-400/10 px-2 py-1 rounded text-xs">Turn {team.currentTurn} / {GAME_CONFIG.totalTurns}</span>;
+                                    else statusEl = <span className="text-green-400 bg-green-400/10 px-2 py-1 rounded text-xs">Round {team.currentTurn} / {GAME_CONFIG.totalTurns}</span>;
 
                                     return (
                                         <tr key={team.roomCode} className="hover:bg-gray-700/30 transition-colors">

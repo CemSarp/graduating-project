@@ -11,6 +11,7 @@ function calculateMovingAverage(demandHistory, periods = 3) {
 
 // Calculate Exponential Smoothing forecast
 function calculateExponentialSmoothing(demandHistory, alpha = 0.3) {
+    if (!demandHistory || demandHistory.length === 0) return 0;
     if (demandHistory.length < 2) return demandHistory[0].demand;
 
     let forecast = demandHistory[0].demand;
@@ -48,9 +49,36 @@ function calculateTrendForecast(demandHistory) {
 }
 
 // Generate actual demand with randomness (based on baseline market size)
-function generateActualDemand(baseDemand, variability = 0.15) {
-    const randomFactor = 1 + (Math.random() * 2 - 1) * variability; // ±15%
+function generateActualDemand(baseDemand, variability = 0.15, rng = Math.random) {
+    const randomFactor = 1 + (rng() * 2 - 1) * variability; // ±15% by default
     return Math.round(baseDemand * randomFactor);
+}
+
+function resolveDemandScenario(options) {
+    const opts = options || {};
+    const round = opts.round || 1;
+    const expectedDemand = opts.expectedDemand || 0;
+    const effectiveVariability = opts.effectiveVariability === undefined ? SALES_CONFIG.demandVariability : opts.effectiveVariability;
+    const demandMultiplier = opts.demandMultiplier === undefined ? 1 : opts.demandMultiplier;
+    const seed = opts.classCode || opts.demandScenarioSeed
+        ? `${opts.demandScenarioSeed || opts.classCode}:demand:${round}`
+        : null;
+    const rng = seed ? createSeededRandom(seed) : Math.random;
+    const randomValue = rng();
+    const randomFactor = 1 + (randomValue * 2 - 1) * effectiveVariability;
+    const baseDemand = Math.round(expectedDemand * randomFactor);
+    const actualDemand = Math.round(baseDemand * demandMultiplier);
+
+    return {
+        seed,
+        round,
+        expectedDemand: Math.round(expectedDemand),
+        effectiveVariability,
+        demandMultiplier,
+        randomFactor,
+        baseDemand,
+        actualDemand
+    };
 }
 
 // Calculate forecast accuracy KPI
@@ -133,7 +161,38 @@ function getNextStrategicChoices(gameState) {
     );
 }
 
-// Get active investment effects for the current turn
+function formatRoundLabel(round) {
+    return `Round ${round}`;
+}
+
+function formatRoundShort(round) {
+    return `R${round}`;
+}
+
+function formatRoundDuration(count) {
+    return `${count} round${count === 1 ? '' : 's'}`;
+}
+
+function buildSalesAdvisorHistory(gameState, salesData) {
+    const actualHistory = ((salesData && salesData.demandHistory) || SALES_CONFIG.initialDemandHistory || [])
+        .filter(record => record && Number.isFinite(Number(record.demand)));
+    const currentForecast = gameState.currentDemandForecast || gameState.systemRequirement;
+
+    if (!currentForecast || actualHistory.some(record => record.turn === gameState.currentTurn)) {
+        return actualHistory;
+    }
+
+    return [
+        ...actualHistory,
+        {
+            turn: gameState.currentTurn,
+            demand: currentForecast,
+            forecastProxy: true
+        }
+    ];
+}
+
+// Get active investment effects for the current round
 function getActiveInvestmentEffects(gameState) {
     const inv = gameState.investment && gameState.investment.activeInvestment;
     if (!inv) return null;
@@ -146,17 +205,25 @@ function isInvestmentVoteTurn(currentTurn) {
     return currentTurn > 0 && currentTurn % 4 === 0 && currentTurn < 20;
 }
 
-function rollPlanningTargetsForward(state) {
+function rollPlanningTargetsForward(state, options) {
+    const opts = options || {};
     const nextTurn = state.currentTurn + 1;
     const currentStrategy = state.nextStrategicChoices || getCurrentStrategicChoices(state);
-    const currentForecast = state.nextDemandForecast || state.currentDemandForecast || state.systemRequirement || 2000;
+    const currentForecast = state.nextDemandForecast || state.currentDemandForecast || state.systemRequirement || 1800;
     const currentForecastMethod = state.nextForecastMethod || state.currentForecastMethod || 'manual';
     const currentProductionGoal = state.production && state.production.nextGoal
         ? state.production.nextGoal
         : createEmptyProductionGoal(nextTurn);
+    const classCode = opts.classCode || state.classCode || null;
+    const demandScenarioSeed = opts.demandScenarioSeed || state.demandScenarioSeed || classCode || null;
+    const activeDemandRng = demandScenarioSeed
+        ? createSeededRandom(`${demandScenarioSeed}:active-demands:${nextTurn}`)
+        : Math.random;
 
     return {
         ...state,
+        classCode,
+        demandScenarioSeed,
         currentTurn: nextTurn,
         currentDemandForecast: currentForecast,
         nextDemandForecast: null,
@@ -166,7 +233,7 @@ function rollPlanningTargetsForward(state) {
         nextStrategicChoices: currentStrategy,
         systemRequirement: currentForecast,
         activeDemands: typeof generateActiveDemands === 'function'
-            ? generateActiveDemands(currentForecast, 12, 17)
+            ? generateActiveDemands(currentForecast, 12, 17, activeDemandRng)
             : state.activeDemands,
         salesData: {
             ...state.salesData,

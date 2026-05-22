@@ -7,8 +7,6 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
     const [smoothingAlpha, setSmoothingAlpha] = useState(SALES_CONFIG.smoothingAlpha);
     const [showMethodDetails, setShowMethodDetails] = useState(false);
     const targetTurn = gameState.currentTurn + 1;
-    const currentWeek = gameState.currentTurn + 5;
-    const targetWeek = currentWeek + 1;
 
     // Safety check: ensure salesData exists with all required properties
     const salesData = (gameState && gameState.salesData) || {
@@ -20,9 +18,10 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
     };
 
     // Calculate suggested forecast based on method
+    const salesAdvisorHistory = buildSalesAdvisorHistory(gameState, salesData);
     const suggestedForecast = forecastMethod === 'moving_average'
-        ? calculateMovingAverage(salesData.demandHistory, movingAveragePeriods)
-        : calculateExponentialSmoothing(salesData.demandHistory, smoothingAlpha);
+        ? calculateMovingAverage(salesAdvisorHistory, movingAveragePeriods)
+        : calculateExponentialSmoothing(salesAdvisorHistory, smoothingAlpha);
 
     // Calculate total strategic cost
     const totalStrategicCost = getTotalStrategicCost(strategicChoices);
@@ -34,12 +33,14 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
     const potentialRevenue = forecastValue
         ? parseInt(forecastValue) * SALES_CONFIG.basePrice * priceMultiplier
         : 0;
-    const visibleDemandHistory = salesData.demandHistory.slice(-5).map((record, index) => ({
+    const visibleDemandHistory = salesData.demandHistory.slice(-5);
+    const historicalDemandBars = visibleDemandHistory.map((record, index) => ({
         ...record,
-        week: currentWeek - 5 + index
+        labelTop: 'Previous',
+        labelBottom: `Round ${visibleDemandHistory.length - index}`
     }));
     const chartValues = [
-        ...visibleDemandHistory.map(r => r.demand),
+        ...historicalDemandBars.map(r => r.demand),
         gameState.currentDemandForecast || gameState.systemRequirement,
         suggestedForecast,
         parseInt(forecastValue) || 0
@@ -82,7 +83,7 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
                         <div className="space-y-2 text-sm">
                             <div className="flex justify-between p-2 bg-gray-50 rounded">
                                 <span className="text-gray-600">Market Growth Rate:</span>
-                                <span className="font-bold text-green-600">+{SALES_CONFIG.marketGrowthRate * 100}% per turn</span>
+                                <span className="font-bold text-green-600">+{SALES_CONFIG.marketGrowthRate * 100}% per round</span>
                             </div>
                             <div className="flex justify-between p-2 bg-gray-50 rounded">
                                 <span className="text-gray-600">Base Price:</span>
@@ -93,12 +94,12 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                 <span className="font-bold text-yellow-600">±15%</span>
                             </div>
                             <div className="flex justify-between p-2 bg-blue-50 rounded">
-                                <span className="text-gray-600">Current Week Forecast:</span>
+                                <span className="text-gray-600">Current Round Forecast:</span>
                                 <span className="font-bold text-blue-600">{gameState.currentDemandForecast || gameState.systemRequirement}</span>
                             </div>
                             <div className="flex justify-between p-2 bg-green-50 rounded">
                                 <span className="text-gray-600">You Forecast:</span>
-                                <span className="font-bold text-green-600">Week {targetWeek}</span>
+                                <span className="font-bold text-green-600">Next Round</span>
                             </div>
                         </div>
                     </div>
@@ -115,15 +116,15 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
                             </p>
                         </div>
                         <p className="text-xs text-gray-500 mt-3 italic">
-                            Current week demand uses the forecast locked before this turn. Your entry prepares Week {targetWeek}.
+                            Current round demand uses the forecast locked before this round. Your entry prepares the next round.
                         </p>
                     </div>
                     <RoleInfoPanel role="Sales" title="How Sales Works">
                         <p>
-                            Sales does not change this week's demand. This week already has a locked forecast and Logistics will distribute against that current demand.
+                            Sales does not change this round's demand. This round already has a locked forecast and Logistics will distribute against that current demand.
                         </p>
                         <p className="mt-2">
-                            Your forecast and strategy are saved for Week {targetWeek}. When the round advances, that saved forecast becomes the active demand forecast used by Production, Purchasing, Logistics, and the forecast accuracy score.
+                            Your forecast and strategy are saved for the next round. When the round advances, that saved forecast becomes the active demand forecast used by Production, Purchasing, Logistics, and the forecast accuracy score.
                         </p>
                     </RoleInfoPanel>
                 </div>
@@ -136,8 +137,8 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
                             📈 Demand Trend and Forecast Timing
                         </h3>
 
-                        <div className="flex items-end gap-5 h-96 bg-gray-50 rounded-lg p-5 overflow-x-auto whitespace-nowrap">
-                            {visibleDemandHistory.map((record, index) => (
+                        <div className="flex items-end gap-5 h-96 bg-gray-50 rounded-lg p-5 overflow-x-auto">
+                            {historicalDemandBars.map((record, index) => (
                                     <div className="flex flex-col items-center min-w-[72px]" key={index}>
                                         <div className="text-xs font-bold text-gray-700 mb-1">
                                             {record.demand}
@@ -146,8 +147,9 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                             className="w-12 bg-gradient-to-t from-blue-500 to-blue-300 rounded-t transition-all duration-300"
                                             style={{ height: `${getBarHeight(record.demand)}px` }}
                                         ></div>
-                                        <div className="text-xs text-gray-500 mt-2">
-                                            Week {record.week}
+                                        <div className="text-xs text-gray-500 mt-2 text-center leading-tight w-20">
+                                            <div>{record.labelTop}</div>
+                                            <div>{record.labelBottom}</div>
                                         </div>
                                     </div>
                             ))}
@@ -160,8 +162,9 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                     className="w-12 bg-gradient-to-t from-indigo-500 to-indigo-300 rounded-t border-2 border-indigo-700 transition-all duration-300"
                                     style={{ height: `${getBarHeight(gameState.currentDemandForecast || gameState.systemRequirement)}px` }}
                                 ></div>
-                                <div className="text-xs text-indigo-700 mt-2 font-bold text-center">
-                                    Week {currentWeek}<br />Current
+                                <div className="text-xs text-indigo-700 mt-2 font-bold text-center leading-tight w-20">
+                                    <div>Current</div>
+                                    <div>Round</div>
                                 </div>
                             </div>
 
@@ -174,8 +177,9 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                     className="w-12 bg-gradient-to-t from-green-400 to-green-200 rounded-t border-2 border-dotted border-green-500 transition-all duration-300"
                                     style={{ height: `${getBarHeight(suggestedForecast)}px` }}
                                 ></div>
-                                <div className="text-xs text-green-600 mt-2 font-bold text-center">
-                                    Week {targetWeek}<br />Suggested
+                                <div className="text-xs text-green-600 mt-2 font-bold text-center leading-tight w-20">
+                                    <div>Next Round</div>
+                                    <div>Suggested</div>
                                 </div>
                             </div>
 
@@ -189,14 +193,15 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                         className="w-12 bg-gradient-to-t from-purple-500 to-purple-300 rounded-t border-2 border-dashed border-purple-600 transition-all duration-300"
                                         style={{ height: `${getBarHeight(parseInt(forecastValue))}px` }}
                                     ></div>
-                                    <div className="text-xs text-purple-600 mt-2 font-bold text-center">
-                                        Week {targetWeek}<br />Your Forecast
+                                    <div className="text-xs text-purple-600 mt-2 font-bold text-center leading-tight w-20">
+                                        <div>Next Round</div>
+                                        <div>Your Forecast</div>
                                     </div>
                                 </div>
                             )}
                         </div>
                         <p className="text-xs text-gray-500 mt-3">
-                            The blue historical bars are the last 5 weeks. The indigo bar is the current locked forecast. Green and purple are next-week planning values.
+                            The blue bars are the last 5 previous rounds, numbered relative to the current round. The indigo bar is the current locked forecast. Green and purple are next-round planning values.
                         </p>
                     </div>
 
@@ -282,7 +287,7 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
                             >
                                 <p className="font-bold text-gray-800">Moving Average</p>
                                 <p className="text-xs text-gray-600 mt-1">
-                                    Average of last {movingAveragePeriods} turns
+                                    Average of last {movingAveragePeriods} rounds
                                 </p>
                             </button>
 
@@ -340,7 +345,7 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
                         </h3>
 
                         <label className="block text-gray-700 font-medium mb-2">
-                            Demand Forecast for Week {targetWeek}
+                            Demand Forecast for Next Round
                         </label>
                         <input
                             type="number"
@@ -351,7 +356,7 @@ function SalesScreen({ gameState, onSubmitDecision, onBackToHome }) {
                             min="0"
                         />
                         <p className="text-xs text-gray-500 mt-1">
-                            Suggested: {suggestedForecast} units (range: {Math.floor(suggestedForecast * 0.85)} - {Math.ceil(suggestedForecast * 1.15)})
+                            Suggested: {suggestedForecast} units (uses previous demand plus the current locked forecast; range: {Math.floor(suggestedForecast * 0.85)} - {Math.ceil(suggestedForecast * 1.15)})
                         </p>
 
                         {forecastValue && parseInt(forecastValue) > 0 && (

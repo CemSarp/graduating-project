@@ -207,7 +207,7 @@ function DemandPanel({ gameState }) {
                     {sd.forecastHistory.slice(-5).reverse().map((h, i) => (
                         <div key={i} className="p-2 bg-gray-50 rounded text-xs">
                             <div className="flex justify-between mb-1">
-                                <span className="font-medium">Turn {h.turn}</span>
+                                <span className="font-medium">Round {h.turn}</span>
                                 <span className={`font-bold ${h.accuracy >= 0.9 ? 'text-green-600' : h.accuracy >= 0.8 ? 'text-yellow-600' : 'text-red-600'}`}>
                                     {(h.accuracy * 100).toFixed(0)}%
                                 </span>
@@ -271,17 +271,17 @@ function ProductionPanel({ gameState }) {
                 <div className="p-2 bg-purple-50 rounded">
                     <p className="text-[10px] text-gray-500">Next Production Goal</p>
                     <p className="text-sm font-bold text-purple-600">
-                        {gameState.productionMRP.mpsQuantity} units for T{gameState.productionMRP.targetTurn}
+                        {gameState.productionMRP.mpsQuantity} units for R{gameState.productionMRP.targetTurn}
                     </p>
                 </div>
             )}
             {/* Mini efficiency bars */}
             {history.length > 0 && (
                 <div className="space-y-1">
-                    <p className="text-[10px] text-gray-500">Recent Turns</p>
+                    <p className="text-[10px] text-gray-500">Recent Rounds</p>
                     {history.slice(-5).map((h, i) => (
                         <div key={i} className="flex items-center gap-1">
-                            <span className="text-[10px] w-6 text-gray-500">T{h.turn}</span>
+                            <span className="text-[10px] w-6 text-gray-500">R{h.turn}</span>
                             <div className="flex-1 bg-gray-200 rounded-full h-2">
                                 <div
                                     className={`h-2 rounded-full ${h.efficiency >= 0.8 ? 'bg-green-500' : h.efficiency >= 0.6 ? 'bg-yellow-500' : 'bg-red-500'}`}
@@ -307,7 +307,7 @@ function SupplyPanel({ gameState }) {
             <h4 className="text-sm font-bold text-gray-800">Supply Pipeline</h4>
             {arriving.length > 0 && (
                 <div>
-                    <p className="text-[10px] text-green-600 font-bold mb-1">Arriving This Turn</p>
+                    <p className="text-[10px] text-green-600 font-bold mb-1">Arriving This Round</p>
                     {arriving.map((o, i) => (
                         <div key={i} className="p-2 bg-green-50 rounded text-xs mb-1">
                             <span className="font-medium">{o.supplierName}</span>
@@ -325,7 +325,7 @@ function SupplyPanel({ gameState }) {
                     {inTransit.map((o, i) => (
                         <div key={i} className="p-2 bg-orange-50 rounded text-xs mb-1 flex justify-between">
                             <span>{o.supplierName}</span>
-                            <span className="text-orange-600">T{o.arrivalTurn}</span>
+                            <span className="text-orange-600">R{o.arrivalTurn}</span>
                         </div>
                     ))}
                 </div>
@@ -362,7 +362,7 @@ function DeliveryPanel({ gameState }) {
                     <div className="space-y-1">
                         {history.slice(-5).reverse().map((h, i) => (
                             <div key={i} className="p-2 bg-gray-50 rounded text-xs flex justify-between">
-                                <span>Turn {h.turn}</span>
+                                <span>Round {h.turn}</span>
                                 <span>₺{h.transportCost.toLocaleString()}</span>
                                 <span className={`font-bold ${h.efficiency >= 0.8 ? 'text-green-600' : 'text-yellow-600'}`}>
                                     {(h.efficiency * 100).toFixed(0)}%
@@ -388,7 +388,7 @@ function CrisisPanel({ gameState }) {
                     {[...crises].reverse().map((c, i) => (
                         <div key={i} className="p-2 bg-red-50 rounded border-l-3 border-red-400">
                             <div className="flex justify-between text-xs mb-1">
-                                <span className="font-bold text-red-700">T{c.turn} - {c.role}</span>
+                                <span className="font-bold text-red-700">R{c.turn} - {c.role}</span>
                             </div>
                             <p className="text-xs font-medium text-gray-800">{c.crisis.name}</p>
                             <p className="text-[10px] text-gray-600">{c.crisis.effect}</p>
@@ -423,8 +423,8 @@ function InvestmentPanel({ gameState }) {
                         <span className="text-sm font-bold text-purple-700">{inv.activeInvestment.name}</span>
                     </div>
                     <p className="text-[10px] text-gray-600">
-                        Active until Turn {inv.activeInvestment.endTurn}
-                        ({inv.activeInvestment.endTurn - gameState.currentTurn} turns left)
+                        Active until Round {inv.activeInvestment.endTurn}
+                        ({formatRoundDuration(inv.activeInvestment.endTurn - gameState.currentTurn)} left)
                     </p>
                 </div>
             ) : (
@@ -436,7 +436,7 @@ function InvestmentPanel({ gameState }) {
             {nextVoteTurn && (
                 <div className="p-2 bg-blue-50 rounded text-center">
                     <p className="text-[10px] text-gray-500">Next vote</p>
-                    <p className="text-sm font-bold text-blue-600">Turn {nextVoteTurn}</p>
+                    <p className="text-sm font-bold text-blue-600">Round {nextVoteTurn}</p>
                 </div>
             )}
 
@@ -448,7 +448,7 @@ function InvestmentPanel({ gameState }) {
                             <div key={i} className="p-1 bg-gray-50 rounded text-[10px] flex items-center gap-1">
                                 <span>{h.icon}</span>
                                 <span className="font-medium">{h.name}</span>
-                                <span className="text-gray-400 ml-auto">T{h.startTurn}-T{h.endTurn}</span>
+                                <span className="text-gray-400 ml-auto">R{h.startTurn}-R{h.endTurn}</span>
                             </div>
                         ))}
                     </div>

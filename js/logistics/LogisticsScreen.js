@@ -186,7 +186,7 @@ function LogisticsScreen({ gameState, onSubmitDecision, onBackToHome }) {
     // Fleet summary
     const totalFleetCost = deployedFleet.reduce((sum, t) => sum + t.cost, 0);
     const totalUnitsDelivered = deployedFleet.reduce((sum, t) => sum + t.delivered, 0);
-    const totalDemandTarget = currentDemandToDistribute || gameState.currentDemandForecast || gameState.systemRequirement || 2000;
+    const totalDemandTarget = currentDemandToDistribute || gameState.currentDemandForecast || gameState.systemRequirement || 1800;
 
     const theoreticalMinCost = (totalUnitsDelivered / 2000) * 15000;
     const efficiency = totalFleetCost > 0 ? Math.min(1, theoreticalMinCost / totalFleetCost) : null;
@@ -223,7 +223,7 @@ function LogisticsScreen({ gameState, onSubmitDecision, onBackToHome }) {
             }
             const customerData = activeCustomers.find(c => c.id === id);
             if (!customerData || customerData.demand === 0) {
-                alert('You cannot route to a city with no demand this turn.');
+                alert('You cannot route to a city with no demand this round.');
                 return prev;
             }
             if (assignedCustomers.has(id)) {
@@ -344,7 +344,7 @@ function LogisticsScreen({ gameState, onSubmitDecision, onBackToHome }) {
             );
             if (!confirmed) return;
         }
-        // Merge newly purchased trucks into ownedFleet for next turns
+        // Merge newly purchased trucks into ownedFleet for next rounds
         const newOwnedFleet = [...ownedFleet, ...purchasedThisTurn];
         onSubmitDecision({
             fleet: deployedFleet,
@@ -548,7 +548,7 @@ function LogisticsScreen({ gameState, onSubmitDecision, onBackToHome }) {
                     {/* ── Strategic Fleet Purchase ── */}
                     <div className="bg-white rounded-xl card-shadow p-6 border-2 border-dashed border-amber-300">
                         <h3 className="text-lg font-bold text-gray-800 mb-1">🛒 Strategic Fleet Purchase</h3>
-                        <p className="text-xs text-gray-500 mb-4">Buy additional trucks permanently for future turns. Purchase cost is charged this round.</p>
+                        <p className="text-xs text-gray-500 mb-4">Buy additional trucks permanently for future rounds. Purchase cost is charged this round.</p>
 
                         <div className="flex gap-3 mb-4">
                             {/* Buy Small */}
@@ -575,7 +575,7 @@ function LogisticsScreen({ gameState, onSubmitDecision, onBackToHome }) {
 
                         {purchasedThisTurn.length > 0 && (
                             <div className="space-y-2">
-                                <p className="text-xs font-semibold text-gray-600">Purchased this turn:</p>
+                                <p className="text-xs font-semibold text-gray-600">Purchased this round:</p>
                                 {purchasedThisTurn.map(t => (
                                     <div key={t.id} className="flex items-center justify-between bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
                                         <span className="text-sm font-medium text-gray-800">
@@ -598,7 +598,7 @@ function LogisticsScreen({ gameState, onSubmitDecision, onBackToHome }) {
                         )}
 
                         {purchasedThisTurn.length === 0 && (
-                            <p className="text-[11px] text-gray-400 text-center italic">No purchases made this turn.</p>
+                            <p className="text-[11px] text-gray-400 text-center italic">No purchases made this round.</p>
                         )}
                     </div>
                 </div>

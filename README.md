@@ -1,12 +1,12 @@
 # 🏭 Label & Co. — Supply Chain Simulation Game
 
-A **6-turn supply chain simulation** built for Industrial Engineering students. Players manage 4 independent supply chain roles — Sales, Production, Purchasing, and Logistics — each with its own decision-making, formulas, and KPI tracking.
+A **6-round supply chain simulation** built for Industrial Engineering students. Players manage 4 independent supply chain roles — Sales, Production, Purchasing, and Logistics — each with its own decision-making, formulas, and KPI tracking.
 
 ---
 
 ## 🎯 What This Project Does
 
-Students play as supply chain managers, making turn-by-turn decisions across 4 modules:
+Students play as supply chain managers, making round-by-round decisions across 4 modules:
 
 | Module | Role | Key Decisions | Primary KPI |
 |--------|------|---------------|-------------|
@@ -15,7 +15,7 @@ Students play as supply chain managers, making turn-by-turn decisions across 4 m
 | 🛒 **Purchasing** | Procurement Manager | Select suppliers, order materials, manage budget | Cost & Shortages |
 | 🚚 **Logistics** | Route Planner | Select customers, optimize routes, manage capacity | Route Efficiency |
 
-Modules are connected through a **one-turn planning lag**. The current turn uses the forecast and production goal that were already locked in, while Sales, Production, and Purchasing prepare the next turn.
+Modules are connected through a **one-round planning lag**. The current round uses the forecast and production goal that were already locked in, while Sales, Production, and Purchasing prepare the next round.
 
 ---
 
@@ -107,7 +107,7 @@ graduating-project-simulation-main/
 │   │
 │   ├── production/
 │   │   ├── ProductionScreen.js         # MPS/MRP planning interface
-│   │   ├── ResultsScreen.js            # Production turn results
+│   │   ├── ResultsScreen.js            # Production round results
 │   │   └── FinalSummary.js             # End-of-simulation summary
 │   │
 │   ├── purchasing/
@@ -133,31 +133,31 @@ graduating-project-simulation-main/
 ## 🎮 How to Play
 
 ### Game Structure
-The simulation runs for **6 turns**. Each turn, the player navigates to one or more modules from the Home Screen, makes decisions, and reviews results.
+The simulation runs for **6 rounds**. Each round, the player navigates to one or more modules from the Home Screen, makes decisions, and reviews results. New games start from a shared **Round 1 forecast of 1,800 units**, with enough finished goods to cover the opening demand target.
 
 ### Module Flows
 
-**📊 Sales (per turn):**
+**📊 Sales (per round):**
 ```
-Home → View demand history → Choose forecast method → Enter prediction → 
-Select strategic decisions → Submit next-turn forecast/strategy → Home
-```
-
-**🏭 Production (per turn):**
-```
-Home → Execute saved production goal → Enter next-turn MPS → Choose investment →
-Review next-turn MRP → Submit → Home
+Home → View current demand trend → Choose advisor method → Enter next-round prediction →
+Select strategic decisions → Submit next-round forecast/strategy → Home
 ```
 
-**🛒 Purchasing (per turn):**
+**🏭 Production (per round):**
+```
+Home → Execute saved production goal → Enter next-round MPS → Choose investment →
+Review next-round MRP → Submit → Home
+```
+
+**🛒 Purchasing (per round):**
 ```
 Home → View Production's saved material target → Select suppliers → Enter quantities →
 Review lead-time coverage and costs → Submit orders → Home
 ```
 
-**🚚 Logistics (current turn):**
+**🚚 Logistics (current round):**
 ```
-Home → Select current-turn customers on map → Deploy fleet →
+Home → Select current-round customers on map → Deploy fleet →
 View route, cost, and efficiency → Submit delivery plan → Home
 ```
 
@@ -176,15 +176,15 @@ View route, cost, and efficiency → Submit delivery plan → Home
 ### Production
 | Formula | Expression |
 |---------|------------|
-| Current Execution | `Run saved Production.currentGoal for the current turn` |
-| Next-Turn MRP | `Net Need = max(0, Next MPS - Projected Stock After Current Execution)` |
+| Current Execution | `Run saved Production.currentGoal for the current round` |
+| Next-Round MRP | `Net Need = max(0, Next MPS - Projected Stock After Current Execution)` |
 | Efficiency | `(Actual Production / Capacity) - (Scrap / MPS)` |
 | Total Cost | `Material + Conversion + Investment` |
 
 ### Purchasing
 | Formula | Expression |
 |---------|------------|
-| Planning Target | `ProductionMRP.mpsQuantity` for the saved next-turn production goal |
+| Planning Target | `ProductionMRP.mpsQuantity` for the saved next-round production goal |
 | EOQ | `√((2 × Production Target × Ordering Cost) / Holding Cost)` |
 | Order Cost | `(Qty × Unit Price) + ₺100` per material |
 | Same-Supplier Discount | `Total × 10%` if both materials from same supplier |
@@ -204,7 +204,7 @@ View route, cost, and efficiency → Submit delivery plan → Home
 
 Random events add uncertainty to Production and Purchasing modules.
 
-**Production Crises (20% chance per turn):**
+**Production Crises (20% chance per round):**
 | Crisis | Effect |
 |--------|--------|
 | Label Printing Failure | +50% conversion cost |
@@ -212,7 +212,7 @@ Random events add uncertainty to Production and Purchasing modules.
 | Double Machine Failure | All production cancelled |
 | Box Folding Failure | 20% scrap rate |
 
-**Purchasing Crises (10% chance per turn):**
+**Purchasing Crises (10% chance per round):**
 | Crisis | Effect |
 |--------|--------|
 | Supplier Strike | +50% material prices |
@@ -238,7 +238,7 @@ Random events add uncertainty to Production and Purchasing modules.
 
 | Parameter | Value |
 |-----------|-------|
-| Total turns | 6 |
+| Total rounds | 6 |
 | Starting capacity | 1,000 units |
 | Starting boxes | 500 |
 | Starting labels | 500 |
@@ -247,7 +247,7 @@ Random events add uncertainty to Production and Purchasing modules.
 | Box cost (production) | ₺20/unit |
 | Label cost (production) | ₺5/unit |
 | Conversion cost | ₺15/unit |
-| Purchasing budget/turn | ₺10,000 |
+| Purchasing budget/round | ₺10,000 |
 | Demand variability | ±15% |
 
 ---
@@ -282,7 +282,7 @@ Random events add uncertainty to Production and Purchasing modules.
 - No data persistence — refreshing the browser resets the game
 - No user authentication
 - Logistics efficiency uses a 70% heuristic approximation for optimal route
-- Crisis effects are simplified (single event per turn)
+- Crisis effects are simplified (single event per round)
 
 ---
 

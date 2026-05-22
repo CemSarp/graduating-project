@@ -2,24 +2,24 @@
 
 ## Overview
 
-The **Sales Module** puts the student in the role of **Demand Forecaster**. Each turn, the player analyzes historical demand data, selects a forecasting method, enters a demand prediction, and makes strategic business decisions for the **next** turn. The current turn is resolved using the forecast and strategy that were already locked in before the turn began.
+The **Sales Module** puts the student in the role of **Demand Forecaster**. Each round, the player analyzes historical demand data, selects a forecasting method, enters a demand prediction, and makes strategic business decisions for the **next** round. The current round is resolved using the forecast and strategy that were already locked in before the round began.
 
 **Source files:** `js/sales/SalesScreen.js`, `js/sales/SalesResultsScreen.js`, `js/shared/helpers.js`
 
 ---
 
-## Turn Flow
+## Round Flow
 
 ```
 HomeScreen → SalesScreen → SalesResultsScreen → HomeScreen
 ```
 
-1. **View Data** — Historical demand (last 3 turns), market info, demand trend chart
+1. **View Data** — Historical demand (last 3 rounds), market info, demand trend chart
 2. **Choose Forecast Method** — Moving Average or Exponential Smoothing
-3. **Enter Forecast** — Input demand prediction for Turn T+1
-4. **Make Strategic Decisions** — Select the strategy that becomes active on Turn T+1
+3. **Enter Forecast** — Input demand prediction for Round T+1
+4. **Make Strategic Decisions** — Select the strategy that becomes active on Round T+1
 5. **Submit** — Save `nextDemandForecast` and `nextStrategicChoices`
-6. **Round Summary** — Accuracy is measured against the active current-turn forecast
+6. **Round Summary** — Accuracy is measured against the active current-round forecast
 
 ---
 
@@ -86,31 +86,40 @@ Step 3: F₃ = 0.3 × 1800 + 0.7 × 1545 = 540 + 1081.5 = 1622
 
 ### 3. Actual Demand Generation
 
-At round resolution, actual demand is generated from the market trend and the **current** active strategy. The forecast submitted this turn is not scored until it becomes active on the next turn.
+At round resolution, actual demand is generated from the historical market trend, market growth, demand variability, and the **current** active strategy. The forecast amount submitted this round becomes the locked forecast for the next round and is scored later; it does not directly set actual demand for the current round. The forecast method is an advisor/UI choice only.
 
 ```
-D_actual = F × (1 + Random × VariabilityRange)
+D_actual = round(TrendForecast × (1 + MarketGrowthRate) × RandomFactor × StrategyDemandMultiplier)
 
 Where:
-  F = player's forecast
-  Random = uniform random between -1 and +1
-  VariabilityRange = 0.15 (±15%)
+  TrendForecast = linear trend from actual demand history
+  MarketGrowthRate = 0.005
+  RandomFactor = 1 ± effective variability
+  Effective variability = max(0.05, 0.15 - investment reduction)
+  StrategyDemandMultiplier = multiplier from the active strategy
 ```
 
 **Code:**
 ```javascript
-function generateActualDemand(forecast, variability = 0.15) {
-    const randomFactor = 1 + (Math.random() * 2 - 1) * variability;
-    return Math.round(forecast * randomFactor);
-}
+const demandScenario = resolveDemandScenario({
+    classCode,
+    demandScenarioSeed,
+    round,
+    expectedDemand,
+    effectiveVariability,
+    demandMultiplier
+});
 ```
 
 **Example:**
 ```
-Forecast = 1800, variability = 0.15
+Trend forecast = 1800, market growth = 0.5%, variability = 0.15
+Expected demand before random noise = 1809
 Random factor range: 0.85 to 1.15
-Actual demand range: 1530 to 2070
+Base demand range before strategy = 1538 to 2080
 ```
+
+In classroom games, the random factor is generated from the class code and round number so every team faces the same market scenario for the same shared inputs. Single-player and independent multiplayer sessions keep normal random demand noise.
 
 ---
 
@@ -209,7 +218,7 @@ SALES_CONFIG = {
     demandVariability: 0.15,  // ±15% randomness
     smoothingAlpha: 0.3,      // Exponential smoothing constant
     basePrice: 25,            // ₺25 per unit
-    marketGrowthRate: 0.05    // 5% market growth per turn
+    marketGrowthRate: 0.05    // 5% market growth per round
 }
 ```
 
@@ -219,18 +228,18 @@ SALES_CONFIG = {
 
 | Field | Description |
 |-------|-------------|
-| `demandHistory` | Array of past demand values (last 3 turns used) |
+| `demandHistory` | Array of past demand values (last 3 rounds used) |
 | `forecastHistory` | Array of all forecasts with accuracy and revenue |
-| `currentForecast` | Active forecast for the current turn |
-| `pendingForecast` | Forecast submitted for the next turn |
+| `currentForecast` | Active forecast for the current round |
+| `pendingForecast` | Forecast submitted for the next round |
 | `currentDemandForecast` | Top-level current demand target used by Production/Logistics |
-| `nextDemandForecast` | Top-level next-turn forecast waiting for round advance |
-| `actualDemand` | Generated actual demand for the turn |
+| `nextDemandForecast` | Top-level next-round forecast waiting for round advance |
+| `actualDemand` | Generated actual demand for the round |
 | `forecastAccuracy` | KPI: 0–1 accuracy value |
-| `strategicDecisions` | Active strategy for the current turn |
-| `pendingStrategicDecisions` | Strategy submitted for the next turn |
-| `revenue` | Revenue for the current turn |
-| `totalRevenue` | Cumulative revenue across all turns |
+| `strategicDecisions` | Active strategy for the current round |
+| `pendingStrategicDecisions` | Strategy submitted for the next round |
+| `revenue` | Revenue for the current round |
+| `totalRevenue` | Cumulative revenue across all rounds |
 
 ---
 

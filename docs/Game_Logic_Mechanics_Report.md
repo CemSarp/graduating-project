@@ -62,9 +62,11 @@
 
 **What happens after submission:**
 
-- The system generates **actual demand** = forecast ± 15% random variation
-- **Forecast accuracy** is calculated as the primary KPI
-- Revenue = actual demand x unit price (₺25 x pricing multiplier)
+- The submitted forecast becomes the **next-round** locked forecast and planning target
+- The submitted strategy becomes active next round and affects demand multiplier, pricing, bonuses, and strategic cost
+- At round resolution, actual demand is generated from market trend, +0.5% growth, active strategy, and random variability
+- **Forecast accuracy** is calculated against the forecast that was already active for the current round
+- Revenue = units sold x unit price (₺59 x pricing multiplier)
 - Strategic costs are deducted from revenue
 
 **Key KPI:** Forecast Accuracy (%)
@@ -75,7 +77,7 @@
 
 **How it affects other roles:**
 
-- The actual demand becomes the **production target** for the Production Manager
+- The submitted forecast becomes the next-round demand target that Production uses to set its next production goal
 - Marketing/pricing decisions influence how much demand the company faces
 - Strategic spending on quality/logistics signals desired support to other roles
 
@@ -155,10 +157,10 @@
 
 | Supplier | Box Price | Label Price | Lead Time | Quality | Reliability |
 |----------|-----------|-------------|-----------|---------|-------------|
-| Alpha Supplies | ₺10 | ₺5.00 | 1 turn | 98% | 95% |
-| Beta Materials | ₺9 | ₺4.50 | 2 turns | 95% | 90% |
-| Gamma Corp | ₺12 | ₺6.00 | 1 turn | 99% | 99% |
-| Delta Traders | ₺8 | ₺4.00 | 3 turns | 90% | 85% |
+| Alpha Supplies | ₺10 | ₺5.00 | 1 round | 98% | 95% |
+| Beta Materials | ₺9 | ₺4.50 | 2 rounds | 95% | 90% |
+| Gamma Corp | ₺12 | ₺6.00 | 1 round | 99% | 99% |
+| Delta Traders | ₺8 | ₺4.00 | 3 rounds | 90% | 85% |
 
 **Key mechanic — Same-Supplier Discount:**
 If both boxes AND labels are ordered from the **same supplier**, the total cost is reduced by **10%**. This creates a strategic tension: cheaper individual prices from different suppliers vs. the 10% bundling discount.
@@ -267,6 +269,8 @@ If both boxes AND labels are ordered from the **same supplier**, the total cost 
 - If ANY role is misaligned, the chain breaks: over-ordering wastes budget, under-producing means lost sales, wrong vehicle capacity means failed deliveries
 - The time limit forces quick but coordinated decisions — just like real operations
 
+**Classroom fairness:** Classroom sessions use a shared deterministic demand seed based on the class code and round. This keeps random market noise and active city distribution comparable across teams, so net worth ranking rewards decisions rather than lucky demand rolls.
+
 ---
 
 ## 5. FINANCIAL SYSTEM
@@ -276,8 +280,8 @@ If both boxes AND labels are ordered from the **same supplier**, the total cost 
 **Revenue (earned by Sales):**
 
 ```
-Revenue per round = Actual Demand x Unit Price
-Unit Price = ₺25 x Pricing Multiplier (0.90 / 1.00 / 1.15)
+Revenue per round = Units Sold x Unit Price
+Unit Price = ₺59 x Pricing Multiplier
 ```
 
 **Costs (incurred across all roles):**
@@ -307,7 +311,7 @@ Unit Price = ₺25 x Pricing Multiplier (0.90 / 1.00 / 1.15)
 
 | Option | Cost | Benefits | Primary Beneficiary |
 |--------|------|----------|-------------------|
-| **Market Research Package** | ₺25,000 | Reduces demand variability from +/-15% to +/-8% for the next 4 rounds. Gives Sales more accurate forecasts. | Sales Manager |
+| **Market Research Package** | ₺25,000 | Reduces demand variability from +/-15% by 5 percentage points for the next 4 rounds, with a hard floor of +/-5%. Gives Sales more stable market outcomes. | Sales Manager |
 | **Factory Modernization** | ₺25,000 | Reduces base scrap rate from 2% to 0.5% AND reduces crisis probability from 20% to 10% for the next 4 rounds. | Production Manager |
 | **Supplier Partnership Program** | ₺25,000 | All supplier reliability increases by 10% (capped at 99%) AND purchasing budget increases to ₺15,000/round for the next 4 rounds. | Purchasing Manager |
 | **Fleet Upgrade** | ₺25,000 | Base transportation cost drops from ₺5,000 to ₺2,500 AND cost per km drops from ₺25 to ₺15 for the next 4 rounds. | Logistics Manager |
@@ -490,7 +494,7 @@ ROUND START (time limit begins)
 |   2. Reviews EOQ suggestion
 |   3. Selects supplier + quantity for boxes
 |   4. Selects supplier + quantity for labels
-|   5. Checks target-turn coverage, cost, warehouse capacity, and lead time
+|   5. Checks target-round coverage, cost, warehouse capacity, and lead time
 |   6. Submits -> crisis check (10%) -> orders enter pending pipeline
 |
 +-- LOGISTICS MANAGER:
@@ -525,8 +529,8 @@ The sidebar appears as a vertical strip of icons. Clicking an icon opens a slide
 **1. Company Overview (Building icon)**
 
 - Current net worth (cumulative revenue minus cumulative costs)
-- Revenue vs. costs bar chart per turn
-- Profit or loss for the current turn
+- Revenue vs. costs bar chart per round
+- Profit or loss for the current round
 - Net worth trend line across all played turns
 
 **2. Inventory Monitor (Warehouse/Box icon)**
@@ -534,41 +538,41 @@ The sidebar appears as a vertical strip of icons. Clicking an icon opens a slide
 - Current raw material levels: boxes and labels (numeric + simple bar visual)
 - Current finished products count
 - Shortage alerts: if any material is below the upcoming MRP requirement, show a red warning
-- Turn-over-turn inventory change (went up or down since last turn)
+- Round-over-round inventory change (went up or down since last round)
 
 **3. Demand Intelligence (Line Chart icon)**
 
-- Historical demand table: last 3-5 turns of forecast vs. actual demand
-- Forecast accuracy percentage per turn
+- Historical demand table: last 3-5 rounds of forecast vs. actual demand
+- Forecast accuracy percentage per round
 - Visual trend: is demand generally rising, falling, or flat?
-- Current turn's actual demand (after Sales submits)
+- Current round's actual demand (after Sales submits)
 
 **4. Production Status (Factory/Gear icon)**
 
 - Current production capacity (base + all cumulative investments)
-- Last turn's actual output vs. planned MPS
-- Scrap rate history (per turn)
-- Capacity utilization percentage per turn
-- List of capacity investments made (which turns, how much)
+- Last round's actual output vs. planned MPS
+- Scrap rate history (per round)
+- Capacity utilization percentage per round
+- List of capacity investments made (which rounds, how much)
 
 **5. Supply Pipeline (Truck icon)**
 
-- Pending orders: what was ordered, from which supplier, expected delivery turn (based on lead time)
-- What arrived this turn: quantities actually received (after reliability check)
-- Supplier usage history: which suppliers were used each turn
+- Pending orders: what was ordered, from which supplier, expected delivery round (based on lead time)
+- What arrived this round: quantities actually received (after reliability check)
+- Supplier usage history: which suppliers were used each round
 - Any delivery failures flagged (partial deliveries due to reliability)
 
 **6. Delivery Performance (Map Pin icon)**
 
 - Last route summary: customers served, total distance, cost
-- Transport cost per turn trend
-- Customers served count per turn
-- Delivery efficiency percentage per turn
+- Transport cost per round trend
+- Customers served count per round
+- Delivery efficiency percentage per round
 
 **7. Crisis Log (Warning/Shield icon)**
 
 - Chronological list of every crisis that occurred
-- For each: turn number, crisis name, type (production or purchasing), and financial impact
+- For each: round number, crisis name, type (production or purchasing), and financial impact
 - Total cumulative crisis cost
 - Turns since last crisis
 
@@ -584,7 +588,7 @@ The sidebar appears as a vertical strip of icons. Clicking an icon opens a slide
 - Sidebar is collapsed by default (shows only icons, approximately 48px wide)
 - Clicking an icon slides out the data panel (approximately 320px wide)
 - Clicking the same icon again or clicking elsewhere collapses it
-- Data refreshes automatically after each turn submission
+- Data refreshes automatically after each round submission
 - On mobile/small screens, sidebar overlays the main content as a drawer
 
 ---

@@ -29,10 +29,10 @@ function InvestmentVoteScreen({ gameState, onVoteSubmit }) {
                 <div className="text-center mb-8">
                     <h1 className="text-4xl font-bold text-gray-800 mb-2">Strategic Investment Vote</h1>
                     <p className="text-lg text-gray-600">
-                        Turn {gameState.currentTurn} — Choose a company-wide investment for the next 4 rounds
+                        Round {gameState.currentTurn} — Choose a company-wide investment for the next 4 rounds
                     </p>
                     <p className="text-sm text-gray-500 mt-2">
-                        Each investment costs <span className="font-bold text-purple-600">₺25,000</span> and provides benefits for 4 turns.
+                        Each investment costs <span className="font-bold text-purple-600">₺25,000</span> and provides benefits for 4 rounds.
                     </p>
                     <div className="mt-3 inline-block bg-gray-100 rounded-lg px-4 py-2">
                         <span className="text-gray-600">Current Net Worth: </span>
@@ -89,7 +89,7 @@ function InvestmentVoteScreen({ gameState, onVoteSubmit }) {
                                             )}
                                             {option.effects.leadTimeReduction && (
                                                 <p className="text-xs text-amber-700 bg-amber-50 px-2 py-1 rounded">
-                                                    -{option.effects.leadTimeReduction} turn lead time
+                                                    -{formatRoundDuration(option.effects.leadTimeReduction)} lead time
                                                 </p>
                                             )}
                                             {option.effects.transportCostReduction && (
@@ -155,7 +155,7 @@ function InvestmentVoteScreen({ gameState, onVoteSubmit }) {
                         <div className="flex flex-wrap gap-2">
                             {gameState.investment.history.map((inv, i) => (
                                 <span key={i} className="text-xs bg-white px-3 py-1 rounded-full border border-gray-200">
-                                    {inv.icon} {inv.name} (T{inv.startTurn}-T{inv.endTurn})
+                                    {inv.icon} {inv.name} (R{inv.startTurn}-R{inv.endTurn})
                                 </span>
                             ))}
                         </div>

@@ -170,10 +170,10 @@ var FirebaseService = {
 
                 var data = doc.data();
                 if (data.currentTurn !== currentTurn) {
-                    throw new Error('This turn is no longer active. Refresh the game state before submitting.');
+                    throw new Error('This round is no longer active. Refresh the game state before submitting.');
                 }
                 if (data.submissions && data.submissions[role]) {
-                    throw new Error('This role has already submitted for the current turn.');
+                    throw new Error('This role has already submitted for the current round.');
                 }
                 var requiredRoles = {
                     production: ['sales'],
@@ -258,7 +258,7 @@ var FirebaseService = {
         return merged;
     },
 
-    // Advance to the next turn (called when all submissions are in)
+    // Advance to the next round (called when all submissions are in)
     advanceTurn: function (roomCode, newGameState, currentTurn, results) {
         var db = this.db;
         var sessionRef = db.collection('sessions').doc(roomCode);
@@ -317,7 +317,10 @@ var FirebaseService = {
         return this.checkGameLimit(numTeams).then(function() {
             var classCode = generateRoomCode();
             var batch = db.batch();
-            var initialState = createInitialGameState();
+            var initialState = createInitialGameState({
+                classCode: classCode,
+                demandScenarioSeed: classCode
+            });
 
             // We omit creating a root 'classes' document to avoid Firestore permission issues.
             // The class is defined implicitly by the sessions sharing the same classCode.
@@ -328,6 +331,7 @@ var FirebaseService = {
                     roomCode: roomCode,
                     classCode: classCode,
                     teamName: 'Team ' + i,
+                    demandScenarioSeed: classCode,
                     status: 'waiting_for_instructor', // New status for synchronized start
                     currentTurn: 0,
                     createdAt: firebase.firestore.FieldValue.serverTimestamp(),

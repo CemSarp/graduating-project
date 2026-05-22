@@ -20,7 +20,7 @@ const GameConfig = {
         // NOTE: Raw material costs are owned by Purchasing (supplier prices).
         //       Production only charges conversion cost.
         conversionCost: 12,         // ₺ cost to assemble one finished unit
-        scrapProbability: 0.05,     // 5% chance of a scrap event per turn
+        scrapProbability: 0.05,     // 5% chance of a scrap event per round
         scrapAmount: 0.02           // 2% of batch scrapped when event fires
     },
 
@@ -40,10 +40,10 @@ const GameConfig = {
             { turn: -1, demand: 1680 },
             { turn: 0, demand: 1800 }
         ],
-        demandVariability: 0.15,    // ±15% stochastic noise per turn
+        demandVariability: 0.15,    // ±15% stochastic noise per round
         smoothingAlpha: 0.3,        // Exponential-smoothing α factor
         basePrice: 59,              // ₺ selling price per unit (before multipliers)
-        marketGrowthRate: 0.005,    // +0.5% market growth applied to demand each turn
+        marketGrowthRate: 0.005,    // +0.5% market growth applied to demand each round
 
         // Strategic decisions players make before submitting a sales forecast.
         // Simplified to a single strategic choice.
@@ -94,8 +94,8 @@ const GameConfig = {
     purchasing: {
         orderingCost: 1000,          // ₺ fixed cost per purchase order (encourages EOQ batching)
         holdingCostPerUnit: 0.90,   // ₺ blended default (for backwards compat); use per-material below
-        holdingCostBox: 1.0,        // ₺ per box held in warehouse per turn
-        holdingCostLabel: 0.80,     // ₺ per label held in warehouse per turn
+        holdingCostBox: 1.0,        // ₺ per box held in warehouse per round
+        holdingCostLabel: 0.80,     // ₺ per label held in warehouse per round
         overflowPenaltyPerUnit: 5,  // ₺ extra per unit stored beyond warehouse capacity
 
         // Purchasing Advice Model (EOQ + Quantity Discount + Stockout Penalty)
@@ -154,8 +154,8 @@ const GameConfig = {
                         unitPrice *= 0.95;
                     }
 
-                    // Fix 1 & 2: Calculate Standard Cost Per Turn
-                    // Cost = (Purchase) + (Setup per turn) + (Holding per turn)
+                    // Fix 1 & 2: Calculate standard cost per round
+                    // Cost = (Purchase) + (Setup per round) + (Holding per round)
                     const purchaseCostPerTurn = D * unitPrice;
                     const setupCostPerTurn = (D / candidateQ) * S;
                     const holdingCostPerTurn = (candidateQ / 2) * H;
@@ -255,10 +255,10 @@ const GameConfig = {
     },
 
     // -------------------------------------------------------------------------
-    // PRODUCTION — Scrap events that can disrupt a production turn
+    // PRODUCTION — Scrap events that can disrupt a production round
     // -------------------------------------------------------------------------
     production: {
-        holdingCostFinishedProduct: 2.20, // ₺ per finished product held in warehouse per turn
+        holdingCostFinishedProduct: 2.20, // ₺ per finished product held in warehouse per round
         crises: [
             {
                 id: 1,
@@ -407,6 +407,27 @@ const GameConfig = {
     }
 };
 
+function hashStringToUint32(input) {
+    const text = String(input || '');
+    let hash = 2166136261;
+    for (let i = 0; i < text.length; i++) {
+        hash ^= text.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+    }
+    return hash >>> 0;
+}
+
+function createSeededRandom(seedInput) {
+    let state = hashStringToUint32(seedInput) || 0x9e3779b9;
+    return function seededRandom() {
+        state += 0x6D2B79F5;
+        let t = state;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
 
 // =============================================================================
 // INITIAL GAME STATE
@@ -437,17 +458,21 @@ function createProductionGoal(targetTurn, mpsQuantity, boxesNeeded, labelsNeeded
     };
 }
 
-// Helper to dynamically generate random demands summing to target
-function generateActiveDemands(targetDemand, minLocations = 12, maxLocations = 17) {
+// Helper to dynamically generate demands summing to target
+function generateActiveDemands(targetDemand, minLocations = 12, maxLocations = 17, rng = Math.random) {
     const customers = GameConfig.logistics.customers;
-    const numLocations = Math.floor(Math.random() * (maxLocations - minLocations + 1)) + minLocations;
+    const numLocations = Math.floor(rng() * (maxLocations - minLocations + 1)) + minLocations;
 
     // Select unique locations
-    const shuffled = [...customers].sort(() => 0.5 - Math.random());
+    const shuffled = [...customers];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
     const selected = shuffled.slice(0, numLocations);
 
     // Distribute totalUnits based on random weighting
-    let weights = selected.map(() => Math.random() * 0.5 + 0.5);
+    let weights = selected.map(() => rng() * 0.5 + 0.5);
     let totalWeight = weights.reduce((sum, w) => sum + w, 0);
 
     let demands = {};
@@ -467,12 +492,23 @@ function generateActiveDemands(targetDemand, minLocations = 12, maxLocations = 1
     return demands;
 }
 
-function createInitialGameState() {
-    const initialForecast = 2000;
+function createInitialGameState(options) {
+    const opts = options || {};
+    const demandScenarioSeed = opts.demandScenarioSeed || opts.classCode || null;
+    const historicalRng = demandScenarioSeed
+        ? createSeededRandom(`${demandScenarioSeed}:initial-history`)
+        : Math.random;
+    const activeDemandRng = demandScenarioSeed
+        ? createSeededRandom(`${demandScenarioSeed}:active-demands:1`)
+        : Math.random;
+    const initialForecast = 1800;
     const neutralStrategy = createNeutralStrategicChoices();
 
     return {
         currentTurn: 1,
+        classCode: opts.classCode || null,
+        demandScenarioSeed,
+        demandScenarioHistory: [],
         capacity: GameConfig.core.baseCapacity,
 
         // Centralized inventory — single source of truth for all materials.
@@ -490,9 +526,9 @@ function createInitialGameState() {
         nextStrategicChoices: neutralStrategy,
 
         systemRequirement: initialForecast,    // Current demand target for backwards-compatible screens
-        activeDemands: generateActiveDemands(initialForecast, 12, 17),  // Dynamic demands for this round
+        activeDemands: generateActiveDemands(initialForecast, 12, 17, activeDemandRng),  // Dynamic demands for this round
 
-        // Track which roles have submitted their decisions this turn
+        // Track which roles have submitted their decisions this round
         completedModules: {
             sales: false,
             production: false,
@@ -511,7 +547,7 @@ function createInitialGameState() {
             demandHistory: GameConfig.sales.initialDemandHistory.map(record => ({
                 turn: record.turn,
                 // Apply ±10% variation to each historical turn
-                demand: Math.round(record.demand * (1 + (Math.random() * 0.2 - 0.1)))
+                demand: Math.round(record.demand * (1 + (historicalRng() * 0.2 - 0.1)))
             })),
             forecastHistory: [],
             currentForecast: initialForecast,

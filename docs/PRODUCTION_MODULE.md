@@ -2,22 +2,22 @@
 
 ## Overview
 
-The **Production Module** puts the student in the role of **Production Planner**. Each turn, the module executes the production goal that was saved previously, then the player sets a new Master Production Schedule (MPS) for the next turn. That next-turn MPS becomes the explicit MRP target Purchasing sees.
+The **Production Module** puts the student in the role of **Production Planner**. Each round, the module executes the production goal that was saved previously, then the player sets a new Master Production Schedule (MPS) for the next round. That next-round MPS becomes the explicit MRP target Purchasing sees.
 
 **Source files:** `js/production/ProductionScreen.js`, `js/production/ResultsScreen.js`, `js/production/FinalSummary.js`
 
 ---
 
-## Turn Flow
+## Round Flow
 
 ```
-HomeScreen → ProductionScreen → ResultsScreen → HomeScreen (repeat 6 turns) → FinalSummary
+HomeScreen → ProductionScreen → ResultsScreen → HomeScreen (repeat 6 rounds) → FinalSummary
 ```
 
 1. **View System Data** — Current demand, saved goal executing now, capacity, and inventory levels
 2. **Execute Saved Goal** — The current `production.currentGoal` runs using available materials/capacity
 3. **Choose Capacity Investment** — None, Small, Medium, or Large
-4. **Set Next MPS** — Enter the production goal for Turn T+1
+4. **Set Next MPS** — Enter the production goal for Round T+1
 5. **Review MRP** — Auto-calculated material needs after current execution
 6. **Submit** — Save `production.nextGoal` and `productionMRP` for Purchasing
 
@@ -63,7 +63,7 @@ Net Labels = max(0, 900 - 500) = 400 labels needed
 
 ### 2. Production Execution
 
-On submit, the current saved goal is executed with potential scrap. The MPS typed by the player is not produced immediately; it is saved for the next turn.
+On submit, the current saved goal is executed with potential scrap. The MPS typed by the player is not produced immediately; it is saved for the next round.
 
 ```
 Normal case:
@@ -133,7 +133,7 @@ Efficiency = 0.882 - 0.02 = 0.862 = 86.2%
 
 ### 4. Cost Calculation
 
-Three cost components are summed for total production cost each turn.
+Three cost components are summed for total production cost each round.
 
 ```
 Material Cost    = (Boxes Needed × Box Cost) + (Labels Needed × Label Cost)
@@ -180,13 +180,13 @@ Players can invest to increase production capacity permanently.
 | Medium | +250 | ₺10,000 | 1,250 |
 | Large | +500 | ₺18,000 | 1,500 |
 
-Capacity increases are **cumulative** across turns. If you invest Small in turn 1 and Medium in turn 2, your capacity becomes 1,350.
+Capacity increases are **cumulative** across rounds. If you invest Small in round 1 and Medium in round 2, your capacity becomes 1,350.
 
 ---
 
 ## Crisis Scenarios
 
-**Probability:** 20% chance per turn (random)
+**Probability:** 20% chance per round (random)
 
 | # | Crisis Name | Effect | Game Impact |
 |---|-------------|--------|-------------|
@@ -195,18 +195,18 @@ Capacity increases are **cumulative** across turns. If you invest Small in turn 
 | 3 | **Double Machine Failure** | Production cancelled | All MPS becomes scrap |
 | 4 | **Box Folding Failure** | 20% scrap rate | Scrap = MPS × 0.20 |
 
-Crisis effects are **mutually exclusive** — only one crisis can occur per turn.
+Crisis effects are **mutually exclusive** — only one crisis can occur per round.
 
 ---
 
 ## Final Summary Calculation
 
-After turn 6, the `FinalSummary` component aggregates performance:
+After round 6, the `FinalSummary` component aggregates performance:
 
 ```
-Average Efficiency = Σ(efficiency per turn) / number of turns played
-Total Production   = Σ(actual production per turn)
-Total Scrap        = Σ(scrap per turn)
+Average Efficiency = Σ(efficiency per round) / number of rounds played
+Total Production   = Σ(actual production per round)
+Total Scrap        = Σ(scrap per round)
 ```
 
 **Performance Evaluation:**

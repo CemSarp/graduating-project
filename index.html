@@ -36,48 +36,48 @@
 
     <!-- Load scripts in dependency order -->
     <!-- 1. Config & Constants (no dependencies) -->
-    <script type="text/babel" src="js/config/gameConfig.js"></script>
+    <script type="text/babel" src="js/config/gameConfig.js?v=demand-fairness"></script>
 
     <!-- 2. Firebase config and service (plain JS, no babel needed) -->
     <script src="js/config/firebaseConfig.js"></script>
-    <script src="js/firebase/firebaseService.js"></script>
+    <script src="js/firebase/firebaseService.js?v=demand-fairness"></script>
 
     <!-- 3. Shared Helpers (depends on config) -->
-    <script type="text/babel" src="js/shared/helpers.js"></script>
+    <script type="text/babel" src="js/shared/helpers.js?v=demand-fairness"></script>
 
     <!-- 4. Shared Components (depends on config) -->
-    <script type="text/babel" src="js/shared/ModuleHeader.js"></script>
+    <script type="text/babel" src="js/shared/ModuleHeader.js?v=round-flow"></script>
     <script type="text/babel" src="js/shared/RoleInfoPanel.js?v=workflow-ui"></script>
-    <script type="text/babel" src="js/shared/HomeScreen.js"></script>
-    <script type="text/babel" src="js/shared/InvestmentVoteScreen.js"></script>
-    <script type="text/babel" src="js/shared/InfoSidebar.js"></script>
-    <script type="text/babel" src="js/shared/ModeSelectScreen.js"></script>
+    <script type="text/babel" src="js/shared/HomeScreen.js?v=round-flow"></script>
+    <script type="text/babel" src="js/shared/InvestmentVoteScreen.js?v=round-flow"></script>
+    <script type="text/babel" src="js/shared/InfoSidebar.js?v=round-flow"></script>
+    <script type="text/babel" src="js/shared/ModeSelectScreen.js?v=round-flow"></script>
 
     <!-- 5. New multiplayer screens (JSX, needs babel) -->
     <script type="text/babel" src="js/screens/LobbyScreen.js"></script>
     <script type="text/babel" src="js/screens/WaitingRoomScreen.js"></script>
-    <script type="text/babel" src="js/screens/WaitingForPlayersScreen.js"></script>
+    <script type="text/babel" src="js/screens/WaitingForPlayersScreen.js?v=round-flow"></script>
     <script type="text/babel" src="js/screens/ClassLobbyScreen.js"></script>
-    <script type="text/babel" src="js/screens/AdminPanelScreen.js"></script>
+    <script type="text/babel" src="js/screens/AdminPanelScreen.js?v=round-flow"></script>
     <!-- 6. Logistics Module (TurkeyMap first, then LogisticsScreen) -->
     <script type="text/babel" src="js/logistics/TurkeyMap.js"></script>
-    <script type="text/babel" src="js/logistics/LogisticsScreen.js?v=workflow-ui"></script>
+    <script type="text/babel" src="js/logistics/LogisticsScreen.js?v=demand-fairness"></script>
 
     <!-- 7. Sales Module -->
-    <script type="text/babel" src="js/sales/SalesScreen.js?v=workflow-ui"></script>
+    <script type="text/babel" src="js/sales/SalesScreen.js?v=demand-fairness"></script>
 
     <!-- 8. Production Module -->
-    <script type="text/babel" src="js/production/ProductionScreen.js?v=workflow-ui"></script>
-    <script type="text/babel" src="js/production/FinalSummary.js"></script>
+    <script type="text/babel" src="js/production/ProductionScreen.js?v=round-flow"></script>
+    <script type="text/babel" src="js/production/FinalSummary.js?v=round-flow"></script>
 
     <!-- 9. Purchasing Module -->
-    <script type="text/babel" src="js/purchasing/PurchasingScreen.js?v=workflow-ui"></script>
+    <script type="text/babel" src="js/purchasing/PurchasingScreen.js?v=round-flow"></script>
 
     <!-- 10. Shared Results Screen (unified round summary) -->
-    <script type="text/babel" src="js/shared/RoundSummaryScreen.js"></script>
+    <script type="text/babel" src="js/shared/RoundSummaryScreen.js?v=round-flow"></script>
 
     <!-- 11. Main App Orchestrator (loaded last - uses all components) -->
-    <script type="text/babel" src="app.js"></script>
+    <script type="text/babel" src="app.js?v=demand-fairness"></script>
 </body>
 
 </html>

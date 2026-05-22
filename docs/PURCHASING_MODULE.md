@@ -2,13 +2,13 @@
 
 ## Overview
 
-The **Purchasing Module** puts the student in the role of **Procurement Manager**. Each turn, the player orders raw materials for Production's saved next-turn goal, balancing price, holding cost, warehouse capacity, and supplier lead time. Orders enter a pending pipeline and arrive at the start of their scheduled future turn.
+The **Purchasing Module** puts the student in the role of **Procurement Manager**. Each round, the player orders raw materials for Production's saved next-round goal, balancing price, holding cost, warehouse capacity, and supplier lead time. Orders enter a pending pipeline and arrive at the start of their scheduled future round.
 
 **Source files:** `js/purchasing/PurchasingScreen.js`, `js/purchasing/PurchasingResultsScreen.js`
 
 ---
 
-## Turn Flow
+## Round Flow
 
 ```
 HomeScreen → PurchasingScreen → PurchasingResultsScreen → HomeScreen
@@ -19,7 +19,7 @@ HomeScreen → PurchasingScreen → PurchasingResultsScreen → HomeScreen
 3. **Enter Quantities** — Specify order quantity for each material
 4. **Review Costs** — Auto-calculated cost preview with same-supplier discount
 5. **Submit** — Crisis check (10%), orders enter `pendingOrders`
-6. **Round Summary** — Order summary, target-turn coverage, financial breakdown
+6. **Round Summary** — Order summary, target-round coverage, financial breakdown
 
 ---
 
@@ -30,13 +30,13 @@ HomeScreen → PurchasingScreen → PurchasingResultsScreen → HomeScreen
 Material need is deterministic and comes from the next production goal saved by the **Production** module.
 
 ```
-Requirement(turn) = gameState.productionMRP.mpsQuantity
-Target turn = gameState.productionMRP.targetTurn
+Requirement(round) = gameState.productionMRP.mpsQuantity
+Target round = gameState.productionMRP.targetTurn
 ```
 
 **Workflow:**
-1. **Sales** submits the forecast that becomes active next turn.
-2. **Production** saves the next-turn production goal and MRP.
+1. **Sales** submits the forecast that becomes active next round.
+2. **Production** saves the next-round production goal and MRP.
 3. **Purchasing** orders boxes and labels so they arrive by `productionMRP.targetTurn`.
 
 The old hidden `1.1` purchasing buffer is removed. Purchasing now uses the explicit production target and lead-time coverage preview.
@@ -53,7 +53,7 @@ EOQ = √((2 × Demand × Ordering Cost) / Holding Cost)
 Where:
   Demand = Production's saved material requirement
   Ordering Cost = ₺100 (fixed per order)
-  Holding Cost = ₺2 per unit per turn
+  Holding Cost = ₺2 per unit per round
 ```
 
 **Code:**
@@ -127,26 +127,26 @@ Final Cost = ₺5,580
 
 ### 4. Supplier Lead Times & Pending Orders
 
-Unlike early versions of the game, suppliers no longer deliver instantly and reliability/rng failure has been removed. Instead, suppliers have a guaranteed **Lead Time** (1 to 3 turns).
+Unlike early versions of the game, suppliers no longer deliver instantly and reliability/rng failure has been removed. Instead, suppliers have a guaranteed **Lead Time** (1 to 3 rounds).
 
 ```
-Arrival Turn = Current Turn + Supplier.LeadTime
+Arrival Round = Current Round + Supplier.LeadTime
 ```
 
 **Workflow:**
 1. Orders are submitted and placed into the `pendingOrders` queue.
-2. At the start of a turn, the system checks all pending orders.
-3. Any order where `Arrival Turn <= Current Turn` is delivered perfectly to the warehouse.
-4. Any order with `Arrival Turn > Current Turn` remains in transit.
+2. At the start of a round, the system checks all pending orders.
+3. Any order where `Arrival Round <= Current Round` is delivered perfectly to the warehouse.
+4. Any order with `Arrival Round > Current Round` remains in transit.
 
 **Example:**
-Ordering from Delta Traders (Lead Time: 3) on Turn 1 means the items will arrive on Turn 4 (1 + 3). If the saved production target is Turn 2, that order will not help the target and is treated as future pipeline stock.
+Ordering from Delta Traders (Lead Time: 3) on Round 1 means the items will arrive on Round 4 (1 + 3). If the saved production target is Round 2, that order will not help the target and is treated as future pipeline stock.
 
 ---
 
 ### 5. Warehouse Capacity & Holding Costs
 
-Inventory that isn't consumed by production immediately must be stored in the warehouse. Storing items incurs a Holding Cost per unit per turn.
+Inventory that isn't consumed by production immediately must be stored in the warehouse. Storing items incurs a Holding Cost per unit per round.
 
 **Formulas:**
 ```
@@ -185,18 +185,18 @@ Shortage = max(0, Requirement - Available by Target)
 
 | Supplier | Box Price | Label Price | Box Lead Time | Label Lead Time |
 |----------|-----------|-------------|---------------|-----------------|
-| **Alpha Supplies** | ₺10 | ₺6 | 1 turn | 2 turns |
-| **Beta Materials** | ₺9 | ₺4 | 2 turns | 1 turn |
-| **Gamma Corp** | ₺13 | ₺3 | 1 turn | 3 turns |
-| **Delta Traders** | ₺8 | ₺5 | 3 turns | 3 turns |
+| **Alpha Supplies** | ₺10 | ₺6 | 1 round | 2 rounds |
+| **Beta Materials** | ₺9 | ₺4 | 2 rounds | 1 round |
+| **Gamma Corp** | ₺13 | ₺3 | 1 round | 3 rounds |
+| **Delta Traders** | ₺8 | ₺5 | 3 rounds | 3 rounds |
 
-**Trade-off:** Cheaper prices mean you have to wait longer. Alpha is fast for boxes but expensive, while Beta is fast for labels but expensive. Players must mix and match and plan multiple turns ahead.
+**Trade-off:** Cheaper prices mean you have to wait longer. Alpha is fast for boxes but expensive, while Beta is fast for labels but expensive. Players must mix and match and plan multiple rounds ahead.
 
 ---
 
 ## Crisis Scenarios
 
-**Probability:** 10% chance per turn (independent of production crises)
+**Probability:** 10% chance per round (independent of production crises)
 
 | # | Crisis Name | Effect | Game Impact |
 |---|-------------|--------|-------------|
@@ -211,9 +211,9 @@ Crisis effects are applied **after** the player submits but **before** reliabili
 ## Budget & Financials
 
 ```
-Initial Budget: ₺10,000 (Does not reset every turn)
-Total Turn Cost = Total Order Cost + Holding Cost (+ Penalties + Warehouse Construction)
-End Turn Budget = Previous Budget - Total Turn Cost
+Initial Budget: ₺10,000 (Does not reset every round)
+Total Round Cost = Total Order Cost + Holding Cost (+ Penalties + Warehouse Construction)
+End Round Budget = Previous Budget - Total Round Cost
 ```
 
 If a player runs out of money, they can no longer make large material orders. They must wait for revenue from sales to replenish the system (via the multiplayer feedback loop) or rely on existing inventory.

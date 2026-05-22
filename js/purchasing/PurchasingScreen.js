@@ -5,13 +5,13 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
     const [showEoqFormula, setShowEoqFormula] = useState(false);
     const [showShipments, setShowShipments] = useState(false);
     const [showOrderHistory, setShowOrderHistory] = useState(false);
-    const [warehouseUpgrade, setWarehouseUpgrade] = useState(null); // null = no upgrade this turn
+    const [warehouseUpgrade, setWarehouseUpgrade] = useState(null); // null = no upgrade this round
 
     const currentTurn = gameState.purchasing.currentTurn;
     const { boxes: boxInventory, labels: labelInventory } = gameState.inventory;
     const pendingOrders = gameState.purchasing.pendingOrders || [];
 
-    // Dynamic Requirement — explicit next-turn production goal saved by Production
+    // Dynamic Requirement — explicit next-round production goal saved by Production
     const productionPlan = gameState.productionMRP || createEmptyProductionGoal(currentTurn + 1);
     const requirement = productionPlan.mpsQuantity || 0;
     const targetTurn = productionPlan.targetTurn || (currentTurn + 1);
@@ -20,7 +20,7 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
     // Current warehouse info
     const warehouseCapacity = gameState.purchasing.warehouseCapacity;
 
-    // Pending orders arriving this turn
+    // Pending orders arriving this round
     const arrivingThisTurn = gameState.purchasing.arrivedThisTurn || [];
     //const arrivingBoxes = arrivingThisTurn.reduce((sum, o) => sum + o.boxes, 0);
     //const arrivingLabels = arrivingThisTurn.reduce((sum, o) => sum + o.labels, 0);
@@ -81,8 +81,8 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
     // Holding cost preview — based on CURRENT inventory only (not projected post-production)
     // The upgrade rate reduction only applies after construction finishes, not when it starts.
     const activeConstruction = gameState.purchasing.activeConstruction;
-    const upgradeJustStarted = wantsUpgrade && !activeConstruction; // starting new construction this turn
-    // Rate does NOT change this turn even if upgrade selected; it changes when construction finishes
+    const upgradeJustStarted = wantsUpgrade && !activeConstruction; // starting new construction this round
+    // Rate does NOT change this round even if upgrade selected; it changes when construction finishes
     const boxHoldingRate = gameState.purchasing.holdingCostBox || PURCHASING_CONFIG.holdingCostBox || 1.5;
     const labelHoldingRate = gameState.purchasing.holdingCostLabel || PURCHASING_CONFIG.holdingCostLabel || 1.0;
     const projectedBoxHoldingCost = Math.round(boxInventory * boxHoldingRate);
@@ -183,7 +183,7 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                         <div className="grid grid-cols-2 gap-3">
                             <div className="bg-blue-50 border border-blue-200 rounded-md p-3">
                                 <p className="text-xs text-gray-600 mb-1">
-                                    Desired Production (Turn {targetTurn}):
+                                    Desired Production (Round {targetTurn}):
                                 </p>
                                 <p className="text-2xl font-bold text-blue-600">{requirement}</p>
                                 <p className="text-xs text-gray-500">units</p>
@@ -197,7 +197,7 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                             </div>
                         </div>
                         <p className="text-xs text-gray-500 mt-2 italic leading-tight">
-                            This is the saved Production goal. Orders that arrive after Turn {targetTurn} help later rounds, not this target.
+                            This is the saved Production goal. Orders that arrive after Round {targetTurn} help later rounds, not this target.
                         </p>
                     </div>
 
@@ -227,10 +227,10 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
 
                     <RoleInfoPanel role="Purchasing" title="How Purchasing Works">
                         <p>
-                            Purchasing buys boxes and labels for Production's saved target. Lead time matters: materials must arrive by Turn {targetTurn} to support that target.
+                            Purchasing buys boxes and labels for Production's saved target. Lead time matters: materials must arrive by Round {targetTurn} to support that target.
                         </p>
                         <p className="mt-2">
-                            Orders with longer lead times are still useful, but they support later turns instead of the currently displayed Production goal.
+                            Orders with longer lead times are still useful, but they support later rounds instead of the currently displayed Production goal.
                         </p>
                     </RoleInfoPanel>
 
@@ -251,7 +251,7 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                             <div className="mt-4">
                                 {arrivingThisTurn.length > 0 && (
                                     <div className="mb-4">
-                                        <p className="text-sm font-bold text-green-700 mb-2">✅ Arrived This Turn:</p>
+                                        <p className="text-sm font-bold text-green-700 mb-2">✅ Arrived This Round:</p>
                                         <div className="space-y-2">
                                             {arrivingThisTurn.map((order, i) => (
                                                 <div key={`arr-${i}`} className="p-3 bg-green-50 rounded-lg border border-green-200 text-sm">
@@ -260,7 +260,7 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                                         {order.boxes > 0 && `📦 ${order.boxes} boxes`}
                                                         {order.boxes > 0 && order.labels > 0 && ' | '}
                                                         {order.labels > 0 && `🏷️ ${order.labels} labels`}
-                                                        <span className="ml-2 text-gray-500">(ordered T{order.orderedTurn})</span>
+                                                        <span className="ml-2 text-gray-500">(ordered R{order.orderedTurn})</span>
                                                     </p>
                                                 </div>
                                             ))}
@@ -277,7 +277,7 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                                     <div className="flex justify-between items-center">
                                                         <p className="font-bold text-orange-800">{order.supplierName}</p>
                                                         <span className="text-xs bg-orange-200 text-orange-800 px-2 py-0.5 rounded-full">
-                                                            Arrives T{order.arrivalTurn}
+                                                            Arrives R{order.arrivalTurn}
                                                         </span>
                                                     </div>
                                                     <p className="text-orange-700 text-xs mt-1">
@@ -328,7 +328,7 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                             <p className="text-xs font-semibold text-amber-800 mt-1">{boxPurchaseAdvice.supplier.name}</p>
                                         )}
                                         {boxPurchaseAdvice.supplier && (
-                                            <p className="text-[10px] text-amber-700 mt-1">Arrives T{currentTurn + boxPurchaseAdvice.supplier.leadTime}</p>
+                                            <p className="text-[10px] text-amber-700 mt-1">Arrives R{currentTurn + boxPurchaseAdvice.supplier.leadTime}</p>
                                         )}
                                         {(boxPurchaseAdvice.Q + boxInventory) > warehouseCapacity && (
                                             <p className="text-[10px] text-red-600 font-bold mt-1">⚠️ Exceeds Capacity</p>
@@ -348,7 +348,7 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                             <p className="text-xs font-semibold text-blue-800 mt-1">{labelPurchaseAdvice.supplier.name}</p>
                                         )}
                                         {labelPurchaseAdvice.supplier && (
-                                            <p className="text-[10px] text-blue-700 mt-1">Arrives T{currentTurn + labelPurchaseAdvice.supplier.leadTime}</p>
+                                            <p className="text-[10px] text-blue-700 mt-1">Arrives R{currentTurn + labelPurchaseAdvice.supplier.leadTime}</p>
                                         )}
                                         {(labelPurchaseAdvice.Q + labelInventory) > warehouseCapacity && (
                                             <p className="text-[10px] text-red-600 font-bold mt-1">⚠️ Exceeds Capacity</p>
@@ -398,7 +398,7 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                 >
                                     <option value="">-- Select Supplier --</option>
                                     {SUPPLIERS.map(s => (
-                                        <option key={s.id} value={s.id}>{s.name} (₺{s.prices.boxes}/unit, {s.leadTime}t)</option>
+                                        <option key={s.id} value={s.id}>{s.name} (₺{s.prices.boxes}/unit, {formatRoundShort(s.leadTime)} lead)</option>
                                     ))}
                                 </select>
                                 <input
@@ -411,12 +411,12 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                 />
                                 {boxOrder.supplierId && getSupplier(boxOrder.supplierId) && getSupplier(boxOrder.supplierId).leadTime > 1 && (
                                     <p className="text-xs text-orange-600 font-medium">
-                                        ⏰ Lead time: {getSupplier(boxOrder.supplierId).leadTime} turns (arrives Turn {currentTurn + getSupplier(boxOrder.supplierId).leadTime})
+                                        ⏰ Lead time: {formatRoundDuration(getSupplier(boxOrder.supplierId).leadTime)} (arrives Round {currentTurn + getSupplier(boxOrder.supplierId).leadTime})
                                     </p>
                                 )}
                                 {boxArrivalTurn && boxArrivalTurn > targetTurn && (
                                     <p className="text-xs text-red-600 font-bold">
-                                        Arrives after the Turn {targetTurn} production target.
+                                        Arrives after the Round {targetTurn} production target.
                                     </p>
                                 )}
                             </div>
@@ -433,7 +433,7 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                 >
                                     <option value="">-- Select Supplier --</option>
                                     {SUPPLIERS.map(s => (
-                                        <option key={s.id} value={s.id}>{s.name} (₺{s.prices.labels}/unit, {s.leadTime}t)</option>
+                                        <option key={s.id} value={s.id}>{s.name} (₺{s.prices.labels}/unit, {formatRoundShort(s.leadTime)} lead)</option>
                                     ))}
                                 </select>
                                 <input
@@ -446,12 +446,12 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                 />
                                 {labelOrder.supplierId && getSupplier(labelOrder.supplierId) && getSupplier(labelOrder.supplierId).leadTime > 1 && (
                                     <p className="text-xs text-orange-600 font-medium">
-                                        ⏰ Lead time: {getSupplier(labelOrder.supplierId).leadTime} turns (arrives Turn {currentTurn + getSupplier(labelOrder.supplierId).leadTime})
+                                        ⏰ Lead time: {formatRoundDuration(getSupplier(labelOrder.supplierId).leadTime)} (arrives Round {currentTurn + getSupplier(labelOrder.supplierId).leadTime})
                                     </p>
                                 )}
                                 {labelArrivalTurn && labelArrivalTurn > targetTurn && (
                                     <p className="text-xs text-red-600 font-bold">
-                                        Arrives after the Turn {targetTurn} production target.
+                                        Arrives after the Round {targetTurn} production target.
                                     </p>
                                 )}
                             </div>
@@ -533,20 +533,20 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                         </div>
 
                         <div className="bg-indigo-50 rounded-xl p-4 mb-6 border border-indigo-100">
-                            <h4 className="font-bold text-indigo-800 mb-3">🎯 Turn {targetTurn} Coverage Preview</h4>
+                            <h4 className="font-bold text-indigo-800 mb-3">🎯 Round {targetTurn} Coverage Preview</h4>
                             <p className="text-xs text-indigo-700 mb-3 leading-relaxed">
-                                This shows material coverage available by the start of Turn {targetTurn}: current stock plus pending shipments plus any new order that arrives on time. If the supplier arrives later, that quantity is not counted here.
+                                This shows material coverage available by the start of Round {targetTurn}: current stock plus pending shipments plus any new order that arrives on time. If the supplier arrives later, that quantity is not counted here.
                             </p>
                             <div className="grid grid-cols-2 gap-3 text-sm">
                                 <div className="bg-white rounded-lg p-3 border border-indigo-100">
-                                    <p className="text-xs text-gray-500">Boxes Ready by Turn {targetTurn}</p>
+                                    <p className="text-xs text-gray-500">Boxes Ready by Round {targetTurn}</p>
                                     <p className={`text-lg font-bold ${boxShortageByTarget > 0 ? 'text-red-600' : 'text-green-600'}`}>
                                         {boxesAvailableByTarget} / {requirement}
                                     </p>
                                     {boxShortageByTarget > 0 && <p className="text-[10px] text-red-500">Short {boxShortageByTarget}</p>}
                                 </div>
                                 <div className="bg-white rounded-lg p-3 border border-indigo-100">
-                                    <p className="text-xs text-gray-500">Labels Ready by Turn {targetTurn}</p>
+                                    <p className="text-xs text-gray-500">Labels Ready by Round {targetTurn}</p>
                                     <p className={`text-lg font-bold ${labelShortageByTarget > 0 ? 'text-red-600' : 'text-green-600'}`}>
                                         {labelsAvailableByTarget} / {requirement}
                                     </p>
@@ -570,7 +570,7 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                 onClick={handleSubmit}
                                 className="w-full py-3 rounded-xl font-bold text-md bg-gray-200 text-gray-700 hover:bg-gray-300 transition-all"
                             >
-                                Skip — No Order This Turn
+                                Skip — No Order This Round
                             </button>
                         </div>
                     </div>
@@ -591,7 +591,7 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                     {gameState.purchasing.history.map((h, i) => (
                                         <div key={i} className="p-3 bg-gray-50 rounded border border-gray-200 text-sm">
                                             <div className="flex justify-between font-bold text-gray-700 mb-1">
-                                                <span>Turn {h.turn}</span>
+                                                <span>Round {h.turn}</span>
                                                 <span>₺{(h.results.costs && h.results.costs.total ? h.results.costs.total : h.results.financials.finalTotal).toLocaleString()}</span>
                                             </div>
                                             <div className="text-gray-600 text-xs">
@@ -629,7 +629,7 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                             <td className="px-2 py-2">₺{s.prices.labels}</td>
                                             <td className="px-2 py-2">
                                                 <span className={`font-bold ${s.leadTime === 1 ? 'text-green-600' : s.leadTime === 2 ? 'text-yellow-600' : 'text-red-600'}`}>
-                                                    {s.leadTime} turn
+                                                    {formatRoundDuration(s.leadTime)}
                                                 </span>
                                             </td>
                                             <td className="px-2 py-2 text-xs">
@@ -644,7 +644,7 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                             </table>
                         </div>
                         <p className="text-xs text-gray-500 mt-3 italic">
-                            ⏰ Lead time = turns until delivery. 1 turn = arrives next turn.
+                            ⏰ Lead time = rounds until delivery. 1 round = arrives next round.
                         </p>
                         <p className="text-xs text-gray-500 mt-3 italic">
                             <strong>🤝 Same Supplier:</strong> Order both items from the same supplier = 10% Extra Off Final Total!
@@ -662,11 +662,11 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                             </div>
                             <div className="flex justify-between text-sm mb-1">
                                 <span className="text-gray-600">📦 Box Holding Rate:</span>
-                                <span className="font-bold">₺{boxHoldingRate}/unit/turn</span>
+                                <span className="font-bold">₺{boxHoldingRate}/unit/round</span>
                             </div>
                             <div className="flex justify-between text-sm mb-1">
                                 <span className="text-gray-600">🏷️ Label Holding Rate:</span>
-                                <span className="font-bold">₺{labelHoldingRate}/unit/turn</span>
+                                <span className="font-bold">₺{labelHoldingRate}/unit/round</span>
                             </div>
                             <div className="flex justify-between text-sm mb-1">
                                 <span className="text-gray-600">Current Stock:</span>
@@ -706,7 +706,7 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                                             +{(upgConfig.capacityBoost * 100)}% capacity | -{(upgConfig.holdingCostReduction * 100)}% holding cost
                                                         </p>
                                                         <p className="text-xs text-purple-700 mt-1 font-semibold">
-                                                            🚧 Takes {upgConfig.constructionTurns} turns to build
+                                                            🚧 Takes {formatRoundDuration(upgConfig.constructionTurns)} to build
                                                         </p>
                                                         {isSelected && (
                                                             <div className="mt-1 space-y-0.5">
@@ -741,10 +741,10 @@ function PurchasingScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                         </p>
                                     </div>
                                     <p className="text-sm text-purple-700 mb-1">
-                                        Construction completes on <span className="font-bold">Turn {activeConstruction.arrivalTurn}</span>
+                                        Construction completes on <span className="font-bold">Round {activeConstruction.arrivalTurn}</span>
                                     </p>
                                     <p className="text-xs text-purple-600 italic">
-                                        ({activeConstruction.arrivalTurn - currentTurn} turn(s) remaining based on current turn)
+                                        ({formatRoundDuration(activeConstruction.arrivalTurn - currentTurn)} remaining based on current round)
                                     </p>
                                 </div>
                             );

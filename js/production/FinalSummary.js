@@ -130,7 +130,7 @@ function FinalSummary({ gameState, onRestart }) {
                 {/* Header */}
                 <div className="bg-white rounded-3xl card-shadow p-8 mb-6 text-center">
                     <h1 className="text-4xl font-bold text-gray-800 mb-2">Simulation Complete!</h1>
-                    <p className="text-lg text-gray-600">{GAME_CONFIG.totalTurns}-Turn Performance Summary</p>
+                    <p className="text-lg text-gray-600">{GAME_CONFIG.totalTurns}-Round Performance Summary</p>
                 </div>
 
                 {/* Overall Grade + Net Worth */}
@@ -151,7 +151,7 @@ function FinalSummary({ gameState, onRestart }) {
                         </p>
                         {f.netWorthHistory.length > 1 && (
                             <MiniLineChart
-                                data={f.netWorthHistory.map(h => ({ label: `T${h.turn}`, value: h.netWorth }))}
+                                data={f.netWorthHistory.map(h => ({ label: `R${h.turn}`, value: h.netWorth }))}
                                 color={f.netWorth >= 100000 ? '#22c55e' : '#ef4444'}
                             />
                         )}
@@ -193,9 +193,9 @@ function FinalSummary({ gameState, onRestart }) {
                         </div>
                         {sd.forecastHistory.length > 0 && (
                             <MiniBarChart
-                                data={sd.forecastHistory.map(h => ({ label: `T${h.turn}`, value: h.accuracy * 100 }))}
+                                data={sd.forecastHistory.map(h => ({ label: `R${h.turn}`, value: h.accuracy * 100 }))}
                                 color="#3b82f6"
-                                label="Forecast Accuracy by Turn (%)"
+                                label="Forecast Accuracy by Round (%)"
                             />
                         )}
                     </div>
@@ -222,9 +222,9 @@ function FinalSummary({ gameState, onRestart }) {
                         </div>
                         {prodHistory.length > 0 && (
                             <MiniBarChart
-                                data={prodHistory.map(h => ({ label: `T${h.turn}`, value: h.actualProduction }))}
+                                data={prodHistory.map(h => ({ label: `R${h.turn}`, value: h.actualProduction }))}
                                 color="#22c55e"
-                                label="Production Output by Turn"
+                                label="Production Output by Round"
                             />
                         )}
                     </div>
@@ -271,9 +271,9 @@ function FinalSummary({ gameState, onRestart }) {
                         </div>
                         {logHistory.length > 0 && (
                             <MiniBarChart
-                                data={logHistory.map(h => ({ label: `T${h.turn}`, value: h.efficiency * 100 }))}
+                                data={logHistory.map(h => ({ label: `R${h.turn}`, value: h.efficiency * 100 }))}
                                 color="#8b5cf6"
-                                label="Route Efficiency by Turn (%)"
+                                label="Route Efficiency by Round (%)"
                             />
                         )}
                     </div>
@@ -289,7 +289,7 @@ function FinalSummary({ gameState, onRestart }) {
                                     <span className="text-2xl">{inv.icon}</span>
                                     <div>
                                         <p className="text-sm font-bold text-purple-700">{inv.name}</p>
-                                        <p className="text-xs text-gray-500">Turn {inv.startTurn} - {inv.endTurn}</p>
+                                        <p className="text-xs text-gray-500">Round {inv.startTurn} - {inv.endTurn}</p>
                                     </div>
                                 </div>
                             ))}
@@ -306,7 +306,7 @@ function FinalSummary({ gameState, onRestart }) {
                             {gameState.crisisLog.map((c, i) => (
                                 <div key={i} className="p-3 bg-red-50 rounded-lg border-l-4 border-red-400">
                                     <div className="flex justify-between text-xs mb-1">
-                                        <span className="font-bold text-red-700">Turn {c.turn}</span>
+                                        <span className="font-bold text-red-700">Round {c.turn}</span>
                                         <span className="text-gray-500">{c.role}</span>
                                     </div>
                                     <p className="text-sm font-medium text-gray-800">{c.crisis.name}</p>

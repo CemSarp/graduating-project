@@ -42,19 +42,19 @@ function HomeScreen({ onStartTurn, currentTurn, totalTurns, onGoToLogistics, onG
                             Explore the <span className="font-bold text-purple-600">Supply Chain Modules</span>:
                         </p>
                         <ul className="text-left text-gray-700 space-y-2 mb-6">
-                            <li>📊 <strong>Sales:</strong> Forecast next-turn demand and make strategic decisions</li>
-                            <li>🏭 <strong>Production:</strong> Execute saved goals and plan next-turn MPS</li>
+                            <li>📊 <strong>Sales:</strong> Forecast next-round demand and make strategic decisions</li>
+                            <li>🏭 <strong>Production:</strong> Execute saved goals and plan next-round MPS</li>
                             <li>🛒 <strong>Purchasing:</strong> Buy materials for Production's saved goal</li>
-                            <li>🚚 <strong>Logistics:</strong> Deliver current-turn demand</li>
+                            <li>🚚 <strong>Logistics:</strong> Deliver current-round demand</li>
                         </ul>
                         <p className="text-sm text-gray-600 italic border-l-4 border-purple-400 pl-4">
-                            Modules are interconnected with a one-turn planning lag: current demand is delivered now, while Sales, Production, and Purchasing prepare the next round.
+                            Modules are interconnected with a one-round planning lag: current demand is delivered now, while Sales, Production, and Purchasing prepare the next round.
                         </p>
                     </div>
 
                     <div className="bg-gray-100 rounded-xl p-6 mb-8">
                         <p className="text-3xl font-bold text-gray-800">
-                            Turn {currentTurn} / {totalTurns}
+                            Round {currentTurn} / {totalTurns}
                         </p>
                         <div className="w-full bg-gray-300 rounded-full h-3 mt-4">
                             <div
@@ -77,7 +77,7 @@ function HomeScreen({ onStartTurn, currentTurn, totalTurns, onGoToLogistics, onG
                                             {gameState.investment.activeInvestment.name}
                                         </span>
                                         <span className="text-xs text-purple-500">
-                                            (until Turn {gameState.investment.activeInvestment.endTurn})
+                                            (until Round {gameState.investment.activeInvestment.endTurn})
                                         </span>
                                     </div>
                                 )}

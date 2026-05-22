@@ -3,11 +3,10 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
     const [mpsQuantity, setMpsQuantity] = useState('');
     const [capacityInvestment, setCapacityInvestment] = useState(0);
 
-    // Current demand is resolved this turn; the player's MPS input plans next turn.
+    // Current demand is resolved this round; the player's MPS input plans next round.
     const systemRequirement = gameState.currentDemandForecast || gameState.systemRequirement;
     const nextDemandForecast = gameState.nextDemandForecast;
-    const currentWeek = gameState.currentTurn + 5;
-    const nextWeek = currentWeek + 1;
+    const nextRound = gameState.currentTurn + 1;
     const currentGoal = (gameState.production && gameState.production.currentGoal)
         ? gameState.production.currentGoal
         : createEmptyProductionGoal(gameState.currentTurn);
@@ -85,11 +84,11 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
 
                     {/* Current Capacity */}
                     <div className="bg-white rounded-xl card-shadow p-6">
-                        <h3 className="text-lg font-bold text-gray-800 mb-4">⚡ Production Executing This Week</h3>
+                        <h3 className="text-lg font-bold text-gray-800 mb-4">⚡ Production Executing This Round</h3>
                         <div className="mb-4 p-3 bg-purple-50 border border-purple-200 rounded-lg">
                             <p className="text-xs text-purple-700 font-semibold mb-1">Automatic execution</p>
                             <p className="text-sm text-purple-800">
-                                The saved goal from last week is executed when you submit this screen. This input area is only for the next week's goal.
+                                The saved goal from the previous round is executed when you submit this screen. This input area is only for the next round's goal.
                             </p>
                         </div>
                         <div className="mb-4">
@@ -140,7 +139,7 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
                             </div>
                             {currentExecutionMPS > 0 && (
                                 <div className="p-3 bg-gray-50 rounded-lg border border-gray-200 text-xs text-gray-600">
-                                    After executing the saved Turn {currentGoal.targetTurn} goal, projected stock is {projectedBoxesAfterExecution} boxes and {projectedLabelsAfterExecution} labels.
+                                    After executing the saved Round {currentGoal.targetTurn} goal, projected stock is {projectedBoxesAfterExecution} boxes and {projectedLabelsAfterExecution} labels.
                                 </div>
                             )}
                         </div>
@@ -155,7 +154,7 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
                             </div>
                             <div className="flex justify-between items-center px-3 py-2 bg-gray-50 rounded-lg border border-gray-200 mt-2 text-sm">
                                 <span className="text-gray-600">Holding Cost Rate:</span>
-                                <span className="font-bold text-gray-800">₺{PRODUCTION_CONFIG.holdingCostFinishedProduct}/unit/turn</span>
+                                <span className="font-bold text-gray-800">₺{PRODUCTION_CONFIG.holdingCostFinishedProduct}/unit/round</span>
                             </div>
                             <div className="flex justify-between items-center mt-2 px-3 text-sm">
                                 <span className="text-gray-500">Current Holding Cost:</span>
@@ -172,12 +171,12 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
                     <div className="bg-white rounded-xl card-shadow p-6">
                         <h3 className="text-lg font-bold text-gray-800 mb-4">📊 MPS (Master Production Schedule)</h3>
                         <div className="mb-4 p-3 bg-indigo-50 border border-indigo-200 rounded-lg text-sm text-indigo-800">
-                            Set the production goal for Week {nextWeek}. It will not create sellable inventory this week. When Week {nextWeek} is resolved, the game will automatically produce up to this goal using the raw materials and capacity available then.
+                            Set the production goal for Round {nextRound}. It will not create sellable inventory this round. When Round {nextRound} is resolved, the game will automatically produce up to this goal using the raw materials and capacity available then.
                         </div>
 
                         <div className="mb-6">
                             <label className="block text-gray-700 font-medium mb-2">
-                                Production Goal for Week {nextWeek}
+                                Production Goal for Round {nextRound}
                             </label>
                             <input
                                 type="number"
@@ -189,7 +188,7 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
                                 max={futureCapacity}
                             />
                             <p className="text-xs text-gray-500 mt-1">
-                                Maximum next-week capacity: {futureCapacity} units
+                                Maximum next-round capacity: {futureCapacity} units
                             </p>
                         </div>
 
@@ -208,7 +207,7 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
                         {showProcurementNeed && (
                             <div className="p-4 rounded-lg bg-orange-50 border-2 border-orange-200 mt-2">
                                 <p className="text-orange-700 font-medium">
-                                    📦 Purchasing target for Turn {gameState.currentTurn + 1}: {mrp.boxesNeeded} boxes and {mrp.labelsNeeded} labels.
+                                    📦 Purchasing target for Round {nextRound}: {mrp.boxesNeeded} boxes and {mrp.labelsNeeded} labels.
                                 </p>
                             </div>
                         )}
@@ -216,10 +215,10 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
 
                     <RoleInfoPanel role="Production" title="How Production Works">
                         <p>
-                            Production is a one-week lag. The current saved goal is executed automatically now using available boxes, labels, and capacity.
+                            Production is a one-round lag. The current saved goal is executed automatically now using available boxes, labels, and capacity.
                         </p>
                         <p className="mt-2">
-                            The number you enter is saved as the Week {nextWeek} goal. Purchasing sees that exact goal and buys materials for it. New output from this input cannot be used by Logistics this week.
+                            The number you enter is saved as the Round {nextRound} goal. Purchasing sees that exact goal and buys materials for it. New output from this input cannot be used by Logistics this round.
                         </p>
                     </RoleInfoPanel>
 
@@ -274,14 +273,14 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
 
                         <div className="bg-blue-50 border border-blue-200 rounded-md p-3">
                             <p className="text-xs text-gray-600 mb-1">
-                                Current Demand Forecast (Turn {gameState.currentTurn}):
+                                Current Demand Forecast (Round {gameState.currentTurn}):
                             </p>
                             <p className="text-2xl font-bold text-blue-600">{systemRequirement}</p>
                             <p className="text-xs text-gray-500">units</p>
                         </div>
                         <div className="bg-purple-50 border border-purple-200 rounded-md p-3 mt-3">
                             <p className="text-xs text-gray-600 mb-1">
-                                Saved Goal Executing Now (Turn {currentGoal.targetTurn}):
+                                Saved Goal Executing Now (Round {currentGoal.targetTurn}):
                             </p>
                             <p className="text-2xl font-bold text-purple-600">{currentGoalQuantity}</p>
                             <p className="text-xs text-gray-500">units</p>
@@ -289,7 +288,7 @@ function ProductionScreen({ gameState, onSubmitDecision, onBackToHome }) {
                         {nextDemandForecast && (
                             <div className="bg-green-50 border border-green-200 rounded-md p-3 mt-3">
                                 <p className="text-xs text-gray-600 mb-1">
-                                    Sales Pending Forecast (Turn {gameState.currentTurn + 1}):
+                                    Sales Pending Forecast (Round {nextRound}):
                                 </p>
                                 <p className="text-2xl font-bold text-green-600">{nextDemandForecast}</p>
                                 <p className="text-xs text-gray-500">units</p>

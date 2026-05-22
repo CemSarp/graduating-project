@@ -47,7 +47,7 @@ function WaitingForPlayersScreen({ roomCode, role, currentTurn, onTurnAdvance })
             <div className="bg-gray-800 rounded-3xl shadow-2xl p-10 max-w-lg w-full border border-gray-700">
                 <div className="text-center mb-6">
                     <h2 className="text-2xl font-bold text-white mb-2">
-                        Turn {currentTurn} Submitted!
+                        Round {currentTurn} Submitted!
                     </h2>
                     <p className="text-gray-400">Waiting for other players...</p>
                 </div>
@@ -88,7 +88,7 @@ function WaitingForPlayersScreen({ roomCode, role, currentTurn, onTurnAdvance })
                 )}
 
                 <p className="text-center text-gray-500 text-xs mt-4">
-                    Room: <span className="text-white font-mono">{roomCode}</span> | Turn {currentTurn}
+                    Room: <span className="text-white font-mono">{roomCode}</span> | Round {currentTurn}
                 </p>
             </div>
         </div>

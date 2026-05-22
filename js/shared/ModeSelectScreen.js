@@ -18,7 +18,7 @@ function ModeSelectScreen({ onSelectSinglePlayer, onSelectMultiplayer }) {
                             <span className="text-5xl block mb-4">👤</span>
                             <h3 className="text-2xl font-bold text-gray-800 mb-2">Single Player</h3>
                             <p className="text-sm text-gray-600">
-                                Play all 4 roles yourself. Make decisions for Sales, Production, Purchasing, and Logistics each turn.
+                                Play all 4 roles yourself. Make decisions for Sales, Production, Purchasing, and Logistics each round.
                             </p>
                             <div className="mt-4 text-purple-600 font-medium group-hover:underline">
                                 Start Solo Game →

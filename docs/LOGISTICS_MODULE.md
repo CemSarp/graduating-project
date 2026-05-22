@@ -2,7 +2,7 @@
 
 ## Overview
 
-The **Logistics Module** puts the student in the role of **Route Planner** solving a simplified Vehicle Routing Problem (VRP). Logistics always serves the **current** turn's active customer demand. Sales and Production plans submitted during the same turn are future-facing and do not change the current logistics map until the next turn starts.
+The **Logistics Module** puts the student in the role of **Route Planner** solving a simplified Vehicle Routing Problem (VRP). Logistics always serves the **current** round's active customer demand. Sales and Production plans submitted during the same round are future-facing and do not change the current logistics map until the next round starts.
 
 **Source files:** `js/logistics/LogisticsScreen.js`, `js/logistics/TurkeyMap.js`
 
@@ -10,7 +10,7 @@ The **Logistics Module** puts the student in the role of **Route Planner** solvi
 
 ## Module Flow
 
-Logistics is the current-turn execution module. The map reads `gameState.activeDemands`, which is generated when a forecast becomes active at the start of a turn.
+Logistics is the current-round execution module. The map reads `gameState.activeDemands`, which is generated when a forecast becomes active at the start of a round.
 
 ```
 HomeScreen → LogisticsScreen → Submit Logistics Plan → HomeScreen

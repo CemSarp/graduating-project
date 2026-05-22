@@ -39,7 +39,7 @@ function App() {
                         setGameState(data.gameState);
                         setScreen('final');
                     } else if (data.currentTurn > gameState.currentTurn) {
-                        // Turn advanced by someone — show round summary!
+                        // Round advanced by someone — show round summary!
                         setGameState(data.gameState);
                         setRoundResults(data.lastRoundResults || {});
                         setRoundDecisions({});
@@ -117,7 +117,7 @@ function App() {
             return;
         }
 
-        // Turn advanced by another player's resolution — update local state
+        // Round advanced by another player's resolution — update local state
         setGameState(newGameState);
         setRoundDecisions({});
         // All players return to the home screen for the new turn
@@ -171,7 +171,7 @@ function App() {
             ? CRISIS_SCENARIOS[Math.floor(Math.random() * CRISIS_SCENARIOS.length)]
             : null;
 
-        // Current-turn strategy affects current production; newly submitted Sales strategy starts next turn.
+        // Current-turn strategy affects current production; newly submitted Sales strategy starts next round.
         const activeStrategicChoices = getCurrentStrategicChoices(gameState);
         const scrapReduction = getScrapReduction(activeStrategicChoices);
 
@@ -343,11 +343,11 @@ function App() {
                 }
                 var session = sessionDoc.data();
                 if (session.currentTurn !== turn) {
-                    console.warn('Skipping stale round resolution for turn', turn, 'current turn is', session.currentTurn);
+                    console.warn('Skipping stale round resolution for turn', turn, 'current round is', session.currentTurn);
                     return;
                 }
                 if (!turnDoc.exists) {
-                    console.error('Turn document not found');
+                    console.error('Round document not found');
                     return;
                 }
                 var turnData = turnDoc.data();
@@ -359,11 +359,18 @@ function App() {
                     logistics: turnData.logisticsDecision || roundDecisions.logistics || {}
                 };
 
-                var resolved = resolveRound(latestGameState, decisions);
+                var demandContext = session.classCode
+                    ? {
+                        classCode: session.classCode,
+                        demandScenarioSeed: session.demandScenarioSeed || latestGameState.demandScenarioSeed || session.classCode
+                    }
+                    : {};
+
+                var resolved = resolveRound(latestGameState, decisions, demandContext);
                 var finalState = resolved.newGameState;
                 
                 if (turn < (typeof GAME_CONFIG !== 'undefined' ? GAME_CONFIG.totalTurns : 6)) {
-                    finalState = generateNextTurnState(resolved.newGameState);
+                    finalState = generateNextTurnState(resolved.newGameState, demandContext);
                 }
 
                 // Push results + new state to Firestore
@@ -382,12 +389,15 @@ function App() {
     };
 
     // Shared round resolution logic (used by both single & multiplayer)
-    const resolveRound = (gs, decisions) => {
+    const resolveRound = (gs, decisions, context) => {
+        const ctx = context || {};
         const turn = gs.currentTurn;
         const sd = decisions.sales || {};
         const pd = decisions.production || {};
         const pu = decisions.purchasing || {};
         const lg = decisions.logistics || {};
+        const classCode = ctx.classCode || gs.classCode || null;
+        const demandScenarioSeed = ctx.demandScenarioSeed || gs.demandScenarioSeed || classCode || null;
 
         // ── PHASE 3: Hidden market resolution ──
         const strategicChoices = gs.currentStrategicChoices || (gs.salesData && gs.salesData.strategicDecisions) || createNeutralStrategicChoices();
@@ -401,8 +411,15 @@ function App() {
         const investmentEffects = getActiveInvestmentEffects(gs);
         const variabilityReduction = (investmentEffects && investmentEffects.demandVariabilityReduction) || 0;
         const effectiveVariability = Math.max(0.05, SALES_CONFIG.demandVariability - variabilityReduction);
-        const baseDemand = generateActualDemand(expectedDemand, effectiveVariability);
-        const actualDemand = Math.round(baseDemand * demandMultiplier);
+        const demandScenario = resolveDemandScenario({
+            classCode,
+            demandScenarioSeed,
+            round: turn,
+            expectedDemand,
+            effectiveVariability,
+            demandMultiplier
+        });
+        const actualDemand = demandScenario.actualDemand;
 
         // ── PHASE 4: Sales realization ──
         const availableFinishedProducts = gs.inventory.finishedProducts;
@@ -492,7 +509,8 @@ function App() {
                 forecastAccuracy,
                 revenue,
                 strategicChoices,
-                strategicCosts
+                strategicCosts,
+                demandScenario
             },
             production: {
                 targetTurn: pd.targetTurn || turn,
@@ -569,6 +587,12 @@ function App() {
 
         const newGameState = {
             ...gs,
+            classCode,
+            demandScenarioSeed,
+            demandScenarioHistory: [
+                ...(gs.demandScenarioHistory || []),
+                demandScenario
+            ].slice(-10),
             inventory: newInventory,
             salesData: updatedSalesData,
             financials: {
@@ -583,7 +607,7 @@ function App() {
         return { newGameState, results };
     };
 
-    const generateNextTurnState = (currentState) => {
+    const generateNextTurnState = (currentState, context) => {
         const nextTurn = currentState.currentTurn + 1;
         let nextPurchasingState = { ...currentState.purchasing, currentTurn: nextTurn };
 
@@ -612,7 +636,7 @@ function App() {
         nextPurchasingState.pendingOrders = stillPending;
         nextPurchasingState.arrivedThisTurn = newlyArrived;
 
-        // Check if any warehouse construction finishes at the start of next turn
+        // Check if any warehouse construction finishes at the start of next round
         if (nextPurchasingState.activeConstruction && nextPurchasingState.activeConstruction.arrivalTurn <= nextTurn) {
             const upgConfig = PURCHASING_CONFIG.warehouseUpgrades[nextPurchasingState.activeConstruction.type];
             nextPurchasingState.warehouseCapacity = Math.round(nextPurchasingState.warehouseCapacity * (1 + upgConfig.capacityBoost));
@@ -622,7 +646,7 @@ function App() {
             nextPurchasingState.activeConstruction = null;
         }
 
-        // Expire active investment if it ends this turn
+        // Expire active investment if it ends this round
         let nextInvestment = { ...currentState.investment };
         if (nextInvestment.activeInvestment && nextInvestment.activeInvestment.endTurn <= nextTurn) {
             nextInvestment.history = [...nextInvestment.history, nextInvestment.activeInvestment];
@@ -638,7 +662,7 @@ function App() {
             logistics: { ...currentState.logistics }
         };
 
-        return rollPlanningTargetsForward(preRollState);
+        return rollPlanningTargetsForward(preRollState, context || {});
     };
 
     // Called from RoundSummaryScreen "Continue" button — advances the turn
@@ -982,6 +1006,9 @@ function App() {
 
     const handleLogisticsDecision = (decision) => {
         const { fleet: fleetPlan, transportCost, totalDelivered, totalDemandTarget, efficiency, truckPurchaseCost, newOwnedFleet } = decision;
+        const safeFleetPlan = fleetPlan || [];
+        const routeDistance = safeFleetPlan.reduce((sum, truck) => sum + (truck.distance || 0), 0);
+        const customerCount = new Set(safeFleetPlan.flatMap(truck => truck.route || [])).size;
 
         const logisticsBonus = getLogisticsBonus(getCurrentStrategicChoices(gameState));
         const investmentEffects = getActiveInvestmentEffects(gameState);
@@ -995,14 +1022,18 @@ function App() {
             transportCost: adjustedCost,
             totalDelivered: totalDelivered || 0,
             efficiency: efficiency || 0,
-            truckCount: (fleetPlan || []).length
+            truckCount: safeFleetPlan.length,
+            routeDistance,
+            customerCount
         }];
 
         const logisticsResults = {
             transportCost: adjustedCost,
             totalDelivered: totalDelivered || 0,
-            fleet: fleetPlan || [],
-            efficiency: efficiency || 0
+            fleet: safeFleetPlan,
+            efficiency: efficiency || 0,
+            routeDistance,
+            customerCount
         };
 
         setRoundDecisions(prev => ({
