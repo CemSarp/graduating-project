@@ -59,7 +59,7 @@ The Sales module is the "engine" of the simulation, determining the demand that 
 
 ### 🛒 Purchasing & Procurement
 **Files:** `PurchasingScreen.js`, `PurchasingResultsScreen.js`
-- **Supplier Matrix**: 4 suppliers with varying prices (₺8–₺12), lead times (1–3 rounds), and reliability (85%–99%).
+- **Supplier Matrix**: 3 suppliers with varying prices (₺7–₺11 for boxes, ₺3.50–₺5.50 for labels), lead times (1–3 rounds), and bulk discounts.
 - **Bundling Economy**: 10% discount when purchasing both boxes and labels from the same supplier in one round.
 - **Inventory Management**: Integrated EOQ (Economic Order Quantity) reference to help players minimize holding costs.
 
@@ -75,7 +75,7 @@ The Sales module is the "engine" of the simulation, determining the demand that 
 ## 4. System Foundations
 
 ### Data Persistence
-The simulation includes a robust **Auto-Save System** powered by `localStorage`. Game state is saved on every round advancement, allowing players to resume sessions even after refreshing the browser.
+Single-player sessions run in-memory, meaning that refreshing the browser resets the game. However, multiplayer sessions are persisted in real-time in the Cloud Firestore database, allowing players to reconnect and resume the game seamlessly.
 
 ### Cross-Role Integration
 The simulation is fully integrated:

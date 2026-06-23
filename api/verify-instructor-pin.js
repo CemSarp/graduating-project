@@ -24,8 +24,11 @@ function readBody(req) {
 }
 
 function safeEqual(a, b) {
-    const left = Buffer.from(String(a || ''), 'utf8');
-    const right = Buffer.from(String(b || ''), 'utf8');
+    if (a === undefined || a === null || b === undefined || b === null) {
+        return false;
+    }
+    const left = Buffer.from(String(a), 'utf8');
+    const right = Buffer.from(String(b), 'utf8');
 
     if (left.length !== right.length) {
         return false;
@@ -45,8 +48,13 @@ module.exports = async function handler(req, res) {
     }
 
     try {
-        const rawBody = await readBody(req);
-        const payload = rawBody ? JSON.parse(rawBody) : {};
+        let payload;
+        if (req.body !== undefined) {
+            payload = req.body;
+        } else {
+            const rawBody = await readBody(req);
+            payload = rawBody ? JSON.parse(rawBody) : {};
+        }
         const isValid = safeEqual(payload.pin, process.env.ADMIN_PIN);
 
         return sendJson(res, 200, { valid: isValid });

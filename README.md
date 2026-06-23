@@ -1,6 +1,6 @@
 # 🏭 Label & Co. — Supply Chain Simulation Game
 
-A **6-round supply chain simulation** built for Industrial Engineering students. Players manage 4 independent supply chain roles — Sales, Production, Purchasing, and Logistics — each with its own decision-making, formulas, and KPI tracking.
+A **20-round supply chain simulation** (configurable) built for Industrial Engineering students. Players manage 4 independent supply chain roles — Sales, Production, Purchasing, and Logistics — each with its own decision-making, formulas, and KPI tracking.
 
 ---
 
@@ -133,7 +133,7 @@ graduating-project-simulation-main/
 ## 🎮 How to Play
 
 ### Game Structure
-The simulation runs for **6 rounds**. Each round, the player navigates to one or more modules from the Home Screen, makes decisions, and reviews results. New games start from a shared **Round 1 forecast of 1,800 units**, with enough finished goods to cover the opening demand target.
+The simulation runs for **20 rounds** by default. Each round, the player navigates to one or more modules from the Home Screen, makes decisions, and reviews results. New games start from a shared **Round 1 forecast of 1,800 units**, with enough finished goods to cover the opening demand target.
 
 ### Module Flows
 
@@ -168,10 +168,10 @@ View route, cost, and efficiency → Submit delivery plan → Home
 ### Sales
 | Formula | Expression |
 |---------|------------|
-| Moving Average | `F_(t+1) = average of recent demand history` |
-| Exponential Smoothing | `F_(t+1) = α × D_t + (1-α) × F_t`, α = 0.3 |
+| Moving Average | `F_(t+1) = average of recent demand history (window size 1 to 10)` |
+| Exponential Smoothing | `F_(t+1) = α × D_t + (1-α) × F_t`, α = 0.1 to 1.0 (default 0.3) |
 | Forecast Accuracy | `1 - |D_actual - D_forecast| / D_actual` |
-| Revenue | `Actual Demand × Base Price × Price Multiplier` |
+| Revenue | `Units Sold × Base Price × Price Multiplier` |
 
 ### Production
 | Formula | Expression |
@@ -179,22 +179,22 @@ View route, cost, and efficiency → Submit delivery plan → Home
 | Current Execution | `Run saved Production.currentGoal for the current round` |
 | Next-Round MRP | `Net Need = max(0, Next MPS - Projected Stock After Current Execution)` |
 | Efficiency | `(Actual Production / Capacity) - (Scrap / MPS)` |
-| Total Cost | `Material + Conversion + Investment` |
+| Total Cost | `Conversion Cost + Investment Cost + Finished Goods Holding Cost` |
 
 ### Purchasing
 | Formula | Expression |
 |---------|------------|
 | Planning Target | `ProductionMRP.mpsQuantity` for the saved next-round production goal |
 | EOQ | `√((2 × Production Target × Ordering Cost) / Holding Cost)` |
-| Order Cost | `(Qty × Unit Price) + ₺100` per material |
-| Same-Supplier Discount | `Total × 10%` if both materials from same supplier |
+| Order Cost | `(Qty × Unit Price) + ₺1,000` per material ordered |
+| Same-Supplier Discount | `Total × 10%` if both materials ordered from same supplier |
 
 ### Logistics
 | Formula | Expression |
 |---------|------------|
 | Distance | `√((x₂-x₁)² + (y₂-y₁)²) × 10 km` |
-| Cost | `$5,000 + Distance × $25/km` |
-| Efficiency | `Estimated Minimum Cost / Player Cost` |
+| Cost | `Base Cost + Distance × Cost/km × Speed Factor` (depends on truck type) |
+| Efficiency | `Theoretical Minimum Cost / Deployed Fleet Cost` |
 
 > For detailed formulas, worked examples, and complete logic explanations, see the individual module docs in the `docs/` folder.
 
@@ -216,7 +216,7 @@ Random events add uncertainty to Production and Purchasing modules.
 | Crisis | Effect |
 |--------|--------|
 | Supplier Strike | +50% material prices |
-| Logistics Delay | +₺100 expedited shipping |
+| Logistics Delay | +₺500 expedited shipping flat charge |
 | Quality Control Failure | 20% of materials rejected |
 
 ---
@@ -238,16 +238,16 @@ Random events add uncertainty to Production and Purchasing modules.
 
 | Parameter | Value |
 |-----------|-------|
-| Total rounds | 6 |
+| Total rounds | 20 (default) |
 | Starting capacity | 1,000 units |
-| Starting boxes | 500 |
-| Starting labels | 500 |
-| Starting finished products | 200 |
-| Base selling price | ₺25/unit |
-| Box cost (production) | ₺20/unit |
-| Label cost (production) | ₺5/unit |
-| Conversion cost | ₺15/unit |
-| Purchasing budget/round | ₺10,000 |
+| Starting boxes | 2,000 units |
+| Starting labels | 2,000 units |
+| Starting finished products | 2,500 units |
+| Base selling price | ₺59/unit |
+| Box cost (purchasing) | ₺7 - ₺11 / unit (supplier-dependent) |
+| Label cost (purchasing) | ₺3.50 - ₺5.50 / unit (supplier-dependent) |
+| Conversion cost | ₺12/unit |
+| Starting Net Worth | ₺100,000 |
 | Demand variability | ±15% |
 
 ---
@@ -278,10 +278,8 @@ Random events add uncertainty to Production and Purchasing modules.
 
 ## 🐛 Known Limitations
 
-- No connection between modules (each operates independently)
-- No data persistence — refreshing the browser resets the game
+- Single-player runs in-memory — refreshing the browser resets the game (Multiplayer sessions are persisted in Firestore)
 - No user authentication
-- Logistics efficiency uses a 70% heuristic approximation for optimal route
 - Crisis effects are simplified (single event per round)
 
 ---
